@@ -2,6 +2,17 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/). Since 1.0, breaking changes to the public API come only with a new major version; the README lists what the public API covers.
 
+## [Unreleased]
+
+### Fixed
+
+- A row that the import maps again because it was incomplete, such as an attachment whose file is still missing or a post whose author is not imported, no longer counts as updated on every run. It counts as updated when mapping it again changes its row or completes it, and as unchanged otherwise. With `--force` every row mapped again still counts as updated.
+- Taxonomies whose terms are attached only to posts of left-out post types are no longer imported, such as the product categories of WooCommerce when `product` is in `import.excluded_post_types`. `wp:check` lists them at the end as not imported, the migration plan plans no archives for them, and `wp:import --prune` removes their terms where an earlier run imported them.
+
+### Changed
+
+- The tests also run on PHP 8.5.
+
 ## [1.7.0] - 2026-11-28
 
 ### Changed

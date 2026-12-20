@@ -15,6 +15,7 @@ use ItsJustVita\WpMigrator\Detection\Suspicious\SuspiciousContent;
 use ItsJustVita\WpMigrator\Detection\UnsupportedContentDetector;
 use ItsJustVita\WpMigrator\Source\Dto\MetaBag;
 use ItsJustVita\WpMigrator\Source\ExcludedUsers;
+use ItsJustVita\WpMigrator\Source\LeftOutTaxonomies;
 use ItsJustVita\WpMigrator\Source\Readers\MenuReader;
 use ItsJustVita\WpMigrator\Source\Readers\MetaLoader;
 use ItsJustVita\WpMigrator\Source\SourceStats;
@@ -46,6 +47,7 @@ class SiteInventory
         private readonly ElementorConverter $elementor,
         private readonly MetaLoader $meta,
         private readonly SuspiciousContent $suspicious,
+        private readonly LeftOutTaxonomies $leftOut,
     ) {}
 
     public function read(): SiteFacts
@@ -62,7 +64,7 @@ class SiteInventory
                 stylesheet: $this->db->option('stylesheet'),
                 template: $this->db->option('template'),
                 postCounts: $this->stats->postCounts(),
-                taxonomies: array_diff_key($this->stats->taxonomyCounts(), array_flip($this->config->array('wp-migrator.import.excluded_taxonomies'))),
+                taxonomies: array_diff_key($this->stats->taxonomyCounts(), array_flip($this->leftOut->all())),
                 pageTemplates: $this->pageTemplates(),
                 shortcodes: $shortcodes,
                 blocks: $blocks,

@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use ItsJustVita\WpMigrator\Detection\Suspicious\SuspiciousContent;
 use ItsJustVita\WpMigrator\Detection\UnsupportedContentDetector;
 use ItsJustVita\WpMigrator\Source\ExcludedUsers;
+use ItsJustVita\WpMigrator\Source\LeftOutTaxonomies;
 use ItsJustVita\WpMigrator\Source\SourceStats;
 use ItsJustVita\WpMigrator\Source\WpDatabase;
 use Throwable;
@@ -39,6 +40,7 @@ class CheckCommand extends Command
         Repository $config,
         ExcludedUsers $excluded,
         SuspiciousContent $suspicious,
+        LeftOutTaxonomies $leftOut,
     ): int {
         $this->newLine();
         $this->line('<options=bold> Source</>');
@@ -50,7 +52,7 @@ class CheckCommand extends Command
         $siteUrl = $this->checkSiteUrl($db, $config);
         $this->checkUploads($config, $siteUrl);
 
-        $this->printCounts($stats, $config);
+        $this->printCounts($stats, $config, $leftOut);
         $this->printAdministrators($stats, $excluded);
         $this->printSuspicious($suspicious);
         $this->printFindings($detector);
@@ -159,13 +161,14 @@ class CheckCommand extends Command
      * The content that becomes posts and terms first; post types and
      * taxonomies the import leaves out or handles otherwise at the end.
      */
-    private function printCounts(SourceStats $stats, Repository $config): void
+    private function printCounts(SourceStats $stats, Repository $config, LeftOutTaxonomies $leftOut): void
     {
         $this->newLine();
         $this->line('<options=bold> Content</>');
 
         $excludedTypes = $config->array('wp-migrator.import.excluded_post_types');
-        $excludedTaxonomies = $config->array('wp-migrator.import.excluded_taxonomies');
+        $excludedTaxonomies = $leftOut->configured();
+        $unused = $leftOut->onlyOnLeftOutTypes();
         $otherwise = [];
 
         foreach ($stats->postCounts() as $type => $statuses) {
@@ -185,7 +188,7 @@ class CheckCommand extends Command
         }
 
         foreach ($stats->taxonomyCounts() as $taxonomy => $count) {
-            if (in_array($taxonomy, $excludedTaxonomies, true)) {
+            if (in_array($taxonomy, $excludedTaxonomies, true) || in_array($taxonomy, $unused, true)) {
                 $otherwise[] = [sprintf('%s (taxonomy)', $taxonomy), $count, $taxonomy];
 
                 continue;
@@ -200,7 +203,7 @@ class CheckCommand extends Command
         foreach ($otherwise as [$label, $count, $name]) {
             $this->components->twoColumnDetail(
                 sprintf('<fg=gray>%s</>', $label),
-                sprintf('<fg=gray>%d, %s</>', $count, self::HANDLED_OTHERWISE[$name] ?? 'not imported'),
+                sprintf('<fg=gray>%d, %s</>', $count, self::HANDLED_OTHERWISE[$name] ?? (in_array($name, $unused, true) ? 'not imported: only on post types left out' : 'not imported')),
             );
         }
     }

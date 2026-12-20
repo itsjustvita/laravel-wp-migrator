@@ -5,13 +5,25 @@ declare(strict_types=1);
 namespace ItsJustVita\WpMigrator\Source\Readers;
 
 use Generator;
+use Illuminate\Config\Repository;
 use Illuminate\Database\Query\Builder;
 use ItsJustVita\WpMigrator\Source\Dto\MetaBag;
 use ItsJustVita\WpMigrator\Source\Dto\SourceTerm;
+use ItsJustVita\WpMigrator\Source\LeftOutTaxonomies;
+use ItsJustVita\WpMigrator\Source\WpDatabase;
 use ItsJustVita\WpMigrator\Support\Hierarchy;
 
 class TermReader extends Reader
 {
+    public function __construct(
+        WpDatabase $db,
+        Repository $config,
+        MetaLoader $meta,
+        private readonly LeftOutTaxonomies $leftOut,
+    ) {
+        parent::__construct($db, $config, $meta);
+    }
+
     public function count(TermFilter $filter): int
     {
         return $this->query($filter)->count();
@@ -99,7 +111,7 @@ class TermReader extends Reader
             ->join($terms, $terms.'.term_id', '=', $taxonomies.'.term_id');
 
         if ($filter->taxonomies === null) {
-            $query->whereNotIn($taxonomies.'.taxonomy', $this->config->array('wp-migrator.import.excluded_taxonomies'));
+            $query->whereNotIn($taxonomies.'.taxonomy', $this->leftOut->all());
         } else {
             $query->whereIn($taxonomies.'.taxonomy', $filter->taxonomies);
         }

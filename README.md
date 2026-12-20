@@ -14,7 +14,7 @@ The package migrates posts, pages, custom post types, media, taxonomies, menus, 
 
 ## Requirements
 
-- PHP 8.3 or newer
+- PHP 8.3 or newer, tested on 8.3, 8.4 and 8.5
 - Laravel 12 or 13
 - Read access to the source database (WP 5.0 or newer, single site)
 
@@ -66,7 +66,9 @@ php artisan wp:import --prune
 | `--force` | Maps rows again even when they are unchanged, for example after changing the configuration. |
 | `--prune` | Also removes what an earlier run imported and the old site no longer has. Not together with `--only` or `--type`. |
 
-Imports are idempotent. Unchanged rows are skipped, changed rows are updated, and an aborted run can simply be started again. A post that refers to a post imported later in the same run is mapped once more at the end of the run. Whatever still cannot be resolved is mapped again on the next run. Every run writes a report to `storage/logs/wp-migrator-<timestamp>.md`.
+Imports are idempotent. Unchanged rows are skipped, changed rows are updated, and an aborted run can simply be started again. A post that refers to a post imported later in the same run is mapped once more at the end of the run. Whatever still cannot be resolved is mapped again on the next run, and counts as updated only when that changes or completes it. Every run writes a report to `storage/logs/wp-migrator-<timestamp>.md`.
+
+Post types in `import.excluded_post_types` take their taxonomies along: a taxonomy whose terms are attached only to posts of left-out types is not imported either, such as the product categories when `product` is left out. Leave out other taxonomies by name with `import.excluded_taxonomies`.
 
 Content that was deleted on the old site stays in the application until an import runs with `--prune`. It removes what an earlier run imported and the import no longer reads, because it was deleted or trashed on the old site or because the configuration leaves it out since: posts, pages and other post types, media with their files, terms, menus, menu items and comments. Their SEO data goes with them, as do the menu items that link to them and the redirects to URLs that nothing else has. Three kinds of records stay:
 

@@ -21,6 +21,8 @@ use Throwable;
  * A record is skipped when the checksum of its source data and mapper class
  * matches the last import. Records that failed, or whose references could not
  * all be resolved, are stored without a checksum and mapped again next time.
+ * Such a record counts as updated only when that changes its row or
+ * completes it, so a file that is still missing is not reported on every run.
  *
  * @template TRecord of object
  */
@@ -86,7 +88,7 @@ abstract class EntityImporter implements Importer
         $report->begin($this->name());
         $retry = $this->retriesIncompleteRows();
 
-        /** @var array<int, 'created'|'updated'> $deferred */
+        /** @var array<int, 'created'|'updated'|'unchanged'> $deferred */
         $deferred = [];
 
         foreach ($this->batches($options) as $batch) {
@@ -112,27 +114,62 @@ abstract class EntityImporter implements Importer
 
         foreach ($this->reload(array_keys($deferred)) as $batch) {
             foreach ($batch as $record) {
-                if ($this->import($record, $options, $context) !== null) {
-                    $this->recordOutcome($deferred[$this->sourceId($record)], $context);
+                $second = $this->import($record, $options, $context);
+
+                if ($second !== null) {
+                    $first = $deferred[$this->sourceId($record)];
+
+                    // Created or updated in the first pass stays so; otherwise the second pass decides.
+                    $this->recordOutcome($first === 'unchanged' ? $second : $first, $context);
                 }
             }
         }
     }
 
     /**
-     * @param  'created'|'updated'  $outcome
+     * @param  'created'|'updated'|'unchanged'  $outcome
      */
     private function recordOutcome(string $outcome, ImportContext $context): void
     {
-        $outcome === 'created' ? $context->report->created($this->name()) : $context->report->updated($this->name());
+        match ($outcome) {
+            'created' => $context->report->created($this->name()),
+            'updated' => $context->report->updated($this->name()),
+            'unchanged' => $context->report->unchanged($this->name()),
+        };
     }
 
     /**
-     * Maps one record. Unchanged, skipped and failed records are reported
-     * here; for a written record the caller learns whether it was new.
+     * The stored row of a record, to tell whether mapping it again changed
+     * anything. Read from the database both times, so a server that orders
+     * the keys of JSON columns itself compares equal. The time of the last
+     * change does not count.
+     *
+     * @return array<string, mixed>|null its attributes, the key included
+     */
+    private function snapshot(?Model $model): ?array
+    {
+        $stored = $model?->fresh();
+
+        if ($stored === null) {
+            return null;
+        }
+
+        $attributes = $stored->getAttributes();
+
+        if ($stored->usesTimestamps() && $stored->getUpdatedAtColumn() !== null) {
+            unset($attributes[$stored->getUpdatedAtColumn()]);
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Maps one record. Records skipped as unchanged, skipped and failed
+     * records are reported here; for a mapped record the caller learns
+     * whether it was new, changed, or mapped again without a change.
      *
      * @param  TRecord  $record
-     * @return 'created'|'updated'|null
+     * @return 'created'|'updated'|'unchanged'|null
      */
     private function import(object $record, ImportOptions $options, ImportContext $context): ?string
     {
@@ -151,6 +188,11 @@ abstract class EntityImporter implements Importer
 
                 return null;
             }
+
+            // Left incomplete by an earlier run and mapped again to resolve the rest.
+            $before = ! $options->force && $entry !== null && $entry->checksum === ''
+                ? $this->snapshot($this->map->target($entry))
+                : null;
 
             $context->startRow();
 
@@ -184,6 +226,10 @@ abstract class EntityImporter implements Importer
             return null;
         }
 
-        return $entry === null ? 'created' : 'updated';
+        if ($entry === null) {
+            return 'created';
+        }
+
+        return $before !== null && $context->rowIncomplete() && $before === $this->snapshot($model) ? 'unchanged' : 'updated';
     }
 }

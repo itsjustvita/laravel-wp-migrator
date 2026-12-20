@@ -194,6 +194,97 @@ it('maps rows with unresolved references again on the next run', function () {
         ->and(Post::query()->where('title', 'Team')->sole()->featured_media_id)->not->toBeNull();
 });
 
+it('counts a row that is mapped again but stays incomplete and unchanged as unchanged', function () {
+    $site = $this->source();
+    $image = $site->attachment(['post_title' => 'Missing', 'post_author' => 0]);
+    $site->postMeta($image, '_wp_attached_file', '2026/01/missing.jpg');
+
+    $first = runImport(new ImportOptions(only: ['media']));
+    $second = runImport(new ImportOptions(only: ['media']));
+
+    expect($first->counts()['media'])->toMatchArray(['created' => 1, 'updated' => 0, 'unchanged' => 0])
+        ->and($second->counts()['media'])->toMatchArray(['created' => 0, 'updated' => 0, 'unchanged' => 1])
+        // It is still tried on every run, and still reported.
+        ->and($second->warnings())->toEqual($first->warnings())
+        ->and($second->warnings())->not->toBe([]);
+
+    // With force, every row mapped again counts as updated.
+    expect(runImport(new ImportOptions(only: ['media'], force: true))->counts()['media'])->toMatchArray(['updated' => 1, 'unchanged' => 0]);
+
+    File::ensureDirectoryExists($this->uploads.'/2026/01');
+    file_put_contents($this->uploads.'/2026/01/missing.jpg', 'jpg');
+
+    $third = runImport(new ImportOptions(only: ['media']));
+    $fourth = runImport(new ImportOptions(only: ['media']));
+
+    expect($third->counts()['media'])->toMatchArray(['updated' => 1, 'unchanged' => 0])
+        ->and($third->warnings())->toBe([])
+        ->and($fourth->counts()['media'])->toMatchArray(['updated' => 0, 'unchanged' => 1]);
+
+    Storage::disk('public')->assertExists('wp-uploads/2026/01/missing.jpg');
+});
+
+it('counts a post that is mapped again as updated only when more of it could be resolved', function () {
+    $site = $this->source();
+    seedSite($site, $this->uploads);
+    // Content gives the posts JSON columns, which MySQL stores in an order and a format of its own.
+    $site->table('posts')->whereIn('post_type', ['post', 'page'])->update(['post_content' => '<!-- wp:paragraph {"align":"center","className":"intro"} --><p class="intro">Hi</p><!-- /wp:paragraph -->']);
+    $posts = new ImportOptions(only: ['posts', 'pages']);
+
+    runImport($posts);
+    $again = runImport($posts);
+
+    expect($again->counts()['posts'])->toMatchArray(['created' => 0, 'updated' => 0, 'unchanged' => 3])
+        ->and(array_column($again->unresolvedReferences(), 'kind'))->toContain('author', 'featured media', 'term');
+
+    // The featured image of Team can be resolved now; its author, like those of the others, still cannot.
+    $withMedia = runImport(new ImportOptions(only: ['media', 'posts', 'pages']));
+
+    expect($withMedia->counts()['posts'])->toMatchArray(['updated' => 1, 'unchanged' => 2])
+        ->and(Post::query()->where('title', 'Team')->sole()->featured_media_id)->not->toBeNull();
+});
+
+it('counts a row as updated once it is complete, even when only a relation changed', function () {
+    $site = $this->source();
+    $post = $site->post(['post_title' => 'Hello', 'post_author' => 0]);
+    $site->attachTerm($post, $site->term('category', 'News'));
+
+    runImport(new ImportOptions(only: ['posts']));
+    $report = runImport(new ImportOptions(only: ['terms', 'posts']));
+
+    expect($report->counts()['posts'])->toMatchArray(['updated' => 1, 'unchanged' => 0])
+        ->and($report->unresolvedReferences())->toBe([])
+        ->and(Post::query()->sole()->terms->pluck('name')->all())->toBe(['News']);
+});
+
+it('counts a row whose source changed as updated, even when it can no longer be completed', function () {
+    $site = $this->source();
+    $post = $site->post(['post_title' => 'Hello', 'post_author' => 0]);
+    $site->attachTerm($post, $site->term('category', 'News'));
+    runImport(new ImportOptions(only: ['terms', 'posts']));
+    $site->attachTerm($post, $site->term('category', 'Tech'));
+
+    $report = runImport(new ImportOptions(only: ['posts']));
+
+    expect($report->counts()['posts'])->toMatchArray(['updated' => 1, 'unchanged' => 0])
+        ->and(array_column($report->unresolvedReferences(), 'kind'))->toBe(['term']);
+});
+
+it('counts a row resolved in the second pass of a run as updated', function () {
+    $site = $this->source();
+    $key = $site->acfField($site->acfGroup(), 'related', 'relationship');
+    $page = $site->page(['post_title' => 'Page', 'post_author' => 0]);
+    $post = $site->post(['post_title' => 'Post', 'post_author' => 0]);
+    $site->acfValue($page, 'related', $key, serialize([(string) $post]));
+
+    runImport(new ImportOptions(only: ['pages']));
+    $report = runImport(new ImportOptions(only: ['posts', 'pages']));
+
+    expect($report->counts()['posts'])->toMatchArray(['created' => 1, 'updated' => 1, 'unchanged' => 0])
+        ->and($report->unresolvedReferences())->toBe([])
+        ->and(Post::query()->where('title', 'Page')->sole()->fields)->toBe(['related' => [Post::query()->where('title', 'Post')->sole()->id]]);
+});
+
 it('re-maps everything with force', function () {
     seedSite($this->source(), $this->uploads);
     runImport();

@@ -65,18 +65,21 @@ it('lists the content the import handles otherwise or leaves out at the end', fu
     $site->term('nav_menu', 'Main');
     $site->term('post_translations', 'pll_1');
     $site->term('category', 'News');
+    $field = $site->term('field_group', 'Layout');
+    $site->attachTerm($site->post(['post_type' => 'acf-field']), $field);
 
     Artisan::call('wp:check');
     $output = Artisan::output();
 
     expect($output)
         ->toMatch('/page \(publish 1\) \.+ 1 *\n *category \(taxonomy\) \.+ 1 *\n *Users \.+ \d+ *\n *Media \(attachments\) \.+ 1 *\n *acf-field/')
-        ->toMatch('/acf-field \(publish 2\) \.+ 2, not imported/')
+        ->toMatch('/acf-field \(publish 3\) \.+ 3, not imported/')
         ->toMatch('/wp_block \(publish 1\) \.+ 1, inserted where used/')
         ->toMatch('/nav_menu_item \(publish 1\) \.+ 1, imported as menu items/')
         ->toMatch('/attachment \(inherit 1\) \.+ 1, imported as media/')
         ->toMatch('/nav_menu \(taxonomy\) \.+ 1, imported as menus/')
         ->toMatch('/post_translations \(taxonomy\) \.+ 1, not imported/')
+        ->toMatch('/field_group \(taxonomy\) \.+ 1, not imported: only on post types left out/')
         ->and(substr_count($output, 'acf-field'))->toBe(1);
 });
 

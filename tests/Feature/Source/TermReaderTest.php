@@ -50,3 +50,36 @@ it('skips menu and other internal taxonomies and filters by taxonomy', function 
         ->and($ids(new TermFilter(taxonomies: ['post_tag'])))->toBe([$tag])
         ->and($reader->count(new TermFilter))->toBe(2);
 });
+
+it('leaves out the taxonomies whose terms belong only to post types the import leaves out', function () {
+    config()->set('wp-migrator.import.excluded_post_types', [...config('wp-migrator.import.excluded_post_types'), 'product']);
+    $site = $this->source();
+    $product = $site->post(['post_type' => 'product', 'post_title' => 'Boot']);
+    $post = $site->post(['post_title' => 'Hello']);
+    $shoes = $site->term('product_cat', 'Shoes');
+    $site->attachTerm($product, $shoes);
+    // On a product and on a post: kept.
+    $sale = $site->term('label', 'Sale');
+    $site->attachTerm($product, $sale);
+    $site->attachTerm($post, $sale);
+    // On nothing yet: kept.
+    $jazz = $site->term('genre', 'Jazz');
+    // On something that is not a post, as with the taxonomies some plugins give users: kept.
+    $team = $site->term('user_group', 'Team');
+    $site->attachTerm(9999, $team);
+    $site->attachTerm($product, $team);
+
+    $reader = app(TermReader::class);
+    $ids = fn (TermFilter $filter) => array_map(fn (SourceTerm $term) => $term->id, $reader->all($filter));
+
+    expect($ids(new TermFilter))->toBe([$sale, $jazz, $team])
+        ->and($reader->count(new TermFilter))->toBe(3)
+        ->and($reader->existing([$shoes, $sale], new TermFilter))->toBe([$sale])
+        // Asked for by name, a taxonomy is read anyway.
+        ->and($ids(new TermFilter(taxonomies: ['product_cat'])))->toBe([$shoes]);
+
+    // Once products are imported, so are their categories.
+    config()->set('wp-migrator.import.excluded_post_types', array_values(array_diff(config('wp-migrator.import.excluded_post_types'), ['product'])));
+
+    expect(array_map(fn (SourceTerm $term) => $term->id, app(TermReader::class)->all(new TermFilter)))->toBe([$shoes, $sale, $jazz, $team]);
+});

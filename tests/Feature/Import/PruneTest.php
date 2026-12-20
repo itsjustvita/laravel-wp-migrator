@@ -148,8 +148,10 @@ it('removes what the configuration leaves out since the last import', function (
     $this->site->post(['post_title' => 'Kept', 'post_author' => 0]);
     $this->site->term('genre', 'Jazz');
     $this->site->term('category', 'News');
+    $this->site->attachTerm($this->site->post(['post_title' => 'Boot', 'post_type' => 'product', 'post_author' => 0]), $this->site->term('product_cat', 'Shoes'));
     importWithoutPruning();
-    config()->set('wp-migrator.import.excluded_post_types', [...config('wp-migrator.import.excluded_post_types'), 'event']);
+    expect(Term::query()->pluck('name')->all())->toContain('Shoes');
+    config()->set('wp-migrator.import.excluded_post_types', [...config('wp-migrator.import.excluded_post_types'), 'event', 'product']);
     config()->set('wp-migrator.import.post_statuses', ['publish']);
     config()->set('wp-migrator.import.excluded_taxonomies', [...config('wp-migrator.import.excluded_taxonomies'), 'genre']);
 

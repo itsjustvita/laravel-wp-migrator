@@ -287,3 +287,12 @@ it('reads the authors that have an archive, by its slug', function () {
 
     expect(readSite()->authors)->toBe(['alice' => $alice, 'müller' => $mueller, 'zoe' => $zoe]);
 });
+
+it('leaves out the taxonomies whose terms belong only to post types the import leaves out', function () {
+    config()->set('wp-migrator.import.excluded_post_types', [...config('wp-migrator.import.excluded_post_types'), 'product']);
+    $site = $this->source();
+    $site->attachTerm($site->post(['post_type' => 'product']), $site->term('product_cat', 'Shoes'));
+    $site->attachTerm($site->post(['post_title' => 'Hello']), $site->term('category', 'News'));
+
+    expect(readSite()->taxonomies)->toBe(['category' => 1]);
+});
