@@ -178,6 +178,10 @@ it('gives a target the URL its content has now', function (string $target, strin
     'another case and a slash' => ['/2026/Hello/', '/blog/hello'],
     'the full address' => ['http://www.old.example.com/2026/hello/', '/blog/hello'],
     'without a scheme' => ['//old.example.com/2026/hello', '/blog/hello'],
+    'the full address with a port' => ['https://old.example.com:443/2026/hello', '/blog/hello'],
+    'the full address with a login' => ['https://user:secret@old.example.com/2026/hello', '/blog/hello'],
+    'the front page with a login' => ['https://user:secret@old.example.com/', '/'],
+    'an at sign in the path' => ['https://old.example.com/2026/hello?mail=a@evil.example', '/blog/hello?mail=a@evil.example'],
     'a query and a fragment' => ['/contact/?subject=x#form', '/contact?subject=x#form'],
     'the ID of a post' => ['/?p={hello}', '/blog/hello'],
     'the ID of a post with a fragment' => ['https://old.example.com/?p={hello}#more', '/blog/hello#more'],
@@ -340,6 +344,11 @@ it('cleans targets like WP, so nothing hides another site', function (string $ta
     'a backslash' => ['/\\/evil.example/x', 'https://evil.example/x'],
     'no scheme' => ['//Evil.example/x', 'https://Evil.example/x'],
     'the old site as the user name' => ['https://old.example.com@evil.example/', 'https://old.example.com@evil.example/'],
+    'the old site between two at signs' => ['https://a@old.example.com:b@evil.example/x', 'https://a@old.example.com:b@evil.example/x'],
+    'the old site between two at signs without a scheme' => ['//a@old.example.com:b@evil.example/x', 'https://a@old.example.com:b@evil.example/x'],
+    'several at signs' => ['https://a@old.example.com@evil.example/x', 'https://a@old.example.com@evil.example/x'],
+    'the old site and a port as the login' => ['https://old.example.com:80@evil.example/', 'https://old.example.com:80@evil.example/'],
+    'the old site and a password' => ['https://old.example.com:b@evil.example:8080/x', 'https://old.example.com:b@evil.example:8080/x'],
     'a line break' => ["https://evil.example/\r\nSet-Cookie: a", 'https://evil.example/Set-Cookie:%20a'],
 ]);
 
@@ -351,6 +360,15 @@ it('reads a target with a backslash after the slash as a path, as WP does', func
     expect(redirectOf('/promo'))->toBe('/evil.example/x')
         ->and(app(RedirectRules::class)->externalHosts())->toBe([]);
 });
+
+it('leaves out a target that names no host, which browsers read as another site', function (string $target) {
+    $this->site->redirectionRule('/promo', $target);
+
+    $report = importRules();
+
+    expect(redirectOf('/promo'))->toBeNull()
+        ->and(leftOut($report))->toBe(['Redirection rule "/promo" to "'.$target.'": it has a target that is no web address']);
+})->with(['https:///evil.example/x', '///evil.example/x', 'https:/evil.example', 'https:evil.example', 'https://a@/x']);
 
 it('encodes a target with letters outside ASCII', function () {
     $this->site->redirectionRule('/a', 'https://shop.example.org/über uns');

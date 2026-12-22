@@ -153,3 +153,28 @@ it('finds redirect rules that lead to other sites', function () {
 
     expect(suspicions()['redirects'])->toBe('Redirects to other sites: 13 rules to h1.example, h2.example, h3.example, h4.example, h5.example, …');
 });
+
+it('names the site a disguised frame address leads to', function (string $src) {
+    $id = $this->site->post(['post_content' => '<iframe src="'.$src.'"></iframe>']);
+
+    expect(suspicions()['frames'] ?? '')->toContain("(ID {$id})")->toContain('evil.example')->not->toContain('youtube');
+})->with([
+    'a known site as the login' => ['https://www.youtube.com:x@evil.example/embed/1'],
+    'a known site and a port as the login' => ['https://www.youtube.com:443@evil.example/'],
+    'a known site between two at signs' => ['//a@www.youtube.com:b@evil.example/'],
+    'a backslash' => ['/\\evil.example/'],
+    'backslashes after the scheme' => ['https:\\\\evil.example/'],
+    'three slashes' => ['https:///evil.example/'],
+    'a line break' => ["https://ev\nil.example/"],
+]);
+
+it('accepts frames of known sites and of the site itself', function (string $src) {
+    $this->site->post(['post_content' => '<iframe src="'.$src.'"></iframe>']);
+
+    expect(suspicions())->not->toHaveKey('frames');
+})->with([
+    'https://www.youtube.com:443/embed/1',
+    'https://www.youtube.com/embed/1?x=a@evil.example',
+    'https://www.youtube.com\\@evil.example/',
+    '/embed/1',
+]);

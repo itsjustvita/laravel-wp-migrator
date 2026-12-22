@@ -34,18 +34,34 @@ class SiteUrls
     }
 
     /**
+     * The host a web address leads to, as browsers read it: what follows the
+     * last "@", without the port. "https://a@old.example:b@other.example/"
+     * leads to other.example. Null when the URL names no host.
+     */
+    public static function host(string $url): ?string
+    {
+        if (preg_match('~^(?:https?:)?//([^/?#]*)~i', $url, $matches) !== 1) {
+            return null;
+        }
+
+        return strtolower((string) preg_replace('~^.*@|:[^:\]]*$~s', '', $matches[1]));
+    }
+
+    /**
      * An address of the old site from its front page on, with its query and
      * fragment: "/2026/hello?x=1". Null when the URL leads to another site or
      * is no web address. A path may lack its leading slash.
      */
     public function local(string $url): ?string
     {
-        if (preg_match('~^(?:https?:)?//([^/?#:]*)(?::\d+)?(.*)$~is', $url, $matches) === 1) {
-            if (! $this->isOldHost($matches[1])) {
+        $host = self::host($url);
+
+        if ($host !== null) {
+            if (! $this->isOldHost($host)) {
                 return null;
             }
 
-            $url = $matches[2];
+            $url = (string) preg_replace('~^(?:https?:)?//[^/?#]*~i', '', $url);
         } elseif (preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) === 1) {
             return null;
         }

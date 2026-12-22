@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ItsJustVita\WpMigrator\Redirects\Rules;
 
+use ItsJustVita\WpMigrator\Content\Urls\SiteUrls;
+
 /**
  * Cleans the target of a rule the way WP does before it redirects, so
  * browsers and the package read the same address.
@@ -24,10 +26,8 @@ final class RuleTarget
      */
     public static function host(string $target): ?string
     {
-        if (preg_match('~^(?:https?:)?//(?:[^/?#@]*@)?([^/?#:]+)~i', self::clean($target), $matches) !== 1) {
-            return null;
-        }
+        $host = SiteUrls::host(self::clean($target));
 
-        return strtolower($matches[1]);
+        return $host === '' ? null : $host;
     }
 }

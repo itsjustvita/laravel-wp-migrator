@@ -18,6 +18,7 @@ All notable changes to this package are documented here. The format follows [Kee
 ### Fixed
 
 - No redirect is written for an address the new site uses for its content, for example when the old address of a page is the new one of a post. Exported to the web server it would have hidden that content. A redirect an earlier run wrote stays in the table.
+- The search for suspicious content reads the host of an address as browsers do. A frame at `https://www.youtube.com:x@other.example/` or `/\other.example/` passed as harmless.
 - The redirect middleware and the Apache export put the query string in front of the fragment of a target such as `/contact#form`.
 
 ## [1.7.1] - 2026-12-20

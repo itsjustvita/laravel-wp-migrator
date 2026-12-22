@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ItsJustVita\WpMigrator\Detection\Suspicious;
 
+use ItsJustVita\WpMigrator\Content\Urls\SiteUrls;
+
 /**
  * Looks for signs of injected code in HTML: scripts, event handlers, links
  * that run script, frames from unknown sites, links hidden with CSS and
@@ -206,13 +208,13 @@ final class ContentChecks
      */
     private function host(?string $url): ?string
     {
-        $url = trim((string) $url);
+        // Browsers drop line breaks and tabs, and read a backslash or further slashes as "//".
+        $url = str_replace(["\t", "\r", "\n", '\\'], ['', '', '', '/'], trim((string) $url));
+        $host = SiteUrls::host((string) preg_replace('~^(https?:)?/{2,}~i', '$1//', $url));
 
-        if (preg_match('#^(?:https?:)?//([^/?\#:\s]+)#i', $url, $matches) !== 1) {
+        if ($host === null || $host === '') {
             return null;
         }
-
-        $host = strtolower($matches[1]);
 
         return $host === $this->siteHost || $host === 'www.'.$this->siteHost || 'www.'.$host === $this->siteHost ? null : $host;
     }
