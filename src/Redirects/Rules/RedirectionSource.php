@@ -10,7 +10,8 @@ use ItsJustVita\WpMigrator\Support\Serialized;
 
 /**
  * The Redirection plugin keeps its rules in the table redirection_items.
- * Switching a group off switches off each of its rules.
+ * Switching a group off switches off each of its rules. Addresses are stored
+ * as the server gets them, with the folder a site lives in.
  */
 final readonly class RedirectionSource implements RuleSource
 {

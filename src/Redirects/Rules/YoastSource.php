@@ -10,7 +10,8 @@ use ItsJustVita\WpMigrator\Support\Serialized;
 
 /**
  * Yoast SEO Premium keeps its redirects in one option, as a list of origin,
- * url, type (the status code) and format (plain or regex).
+ * url, type (the status code) and format (plain or regex). Both addresses
+ * count from the front page of the site.
  */
 final readonly class YoastSource implements RuleSource
 {
@@ -51,6 +52,8 @@ final readonly class YoastSource implements RuleSource
                 is_string($target) ? $target : '',
                 is_numeric($status) ? (int) $status : 301,
                 ($redirect['format'] ?? 'plain') === 'regex' ? 'uses a regular expression' : null,
+                sourceFromFrontPage: true,
+                targetFromFrontPage: true,
             );
         }
 

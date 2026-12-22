@@ -22,6 +22,17 @@ final class RuleTarget
     }
 
     /**
+     * Whether browsers can follow the target: a path or an address with a host.
+     */
+    public static function isWebAddress(string $target): bool
+    {
+        $target = self::clean($target);
+        $host = SiteUrls::host($target);
+
+        return $host === null ? preg_match('~^[a-z][a-z0-9+.-]*:~i', $target) !== 1 : $host !== '';
+    }
+
+    /**
      * The host of a target that names one, in lowercase.
      */
     public static function host(string $target): ?string

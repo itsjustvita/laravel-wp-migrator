@@ -95,7 +95,7 @@ class ExportRedirectsCommand extends Command
 
     /**
      * One map per status code, keyed by the request URI as nginx sees it:
-     * percent-encoded, with and without a trailing slash.
+     * percent-encoded, with and without a slash at the end of the path.
      *
      * @param  list<Redirect>  $redirects
      */
@@ -125,8 +125,10 @@ class ExportRedirectsCommand extends Command
 
                 $lines[] = '    "'.$from.'" "'.$to.'";';
 
-                if (! str_contains($from, '?') && $from !== '/') {
-                    $lines[] = '    "'.$from.'/" "'.$to.'";';
+                $slashed = $this->withSlash($from);
+
+                if ($slashed !== $from) {
+                    $lines[] = '    "'.$slashed.'" "'.$to.'";';
                 }
             }
 
@@ -163,7 +165,7 @@ class ExportRedirectsCommand extends Command
             if ($mark !== false) {
                 $path = trim(substr($redirect->from_path, 0, $mark), '/');
                 $lines[] = 'RewriteCond %{QUERY_STRING} "^'.$this->quote($this->escapeRegex(substr($redirect->from_path, $mark + 1))).'$"';
-                $lines[] = 'RewriteRule "^/?'.$this->quote($this->escapeRegex($path)).'$" "'.$this->withoutRequestQuery($to).'" ['.$flags.']';
+                $lines[] = 'RewriteRule "^/?'.$this->quote($this->escapeRegex($path)).($path === '' ? '' : '/?').'$" "'.$this->withoutRequestQuery($to).'" ['.$flags.']';
 
                 continue;
             }
@@ -184,6 +186,13 @@ class ExportRedirectsCommand extends Command
         $url = Str::before($to, '#');
 
         return str_contains($url, '?') ? $to : $url.'?'.substr($to, strlen($url));
+    }
+
+    private function withSlash(string $uri): string
+    {
+        $path = Str::before($uri, '?');
+
+        return rtrim($path, '/').'/'.substr($uri, strlen($path));
     }
 
     private function encodeUri(string $path): string

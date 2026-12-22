@@ -16,6 +16,9 @@ use ItsJustVita\WpMigrator\Redirects\RedirectPath;
  * Turns the redirect rules of the old site into redirects for the new one.
  * Their targets are addresses of the old site, so each is followed through
  * further rules to the content it leads to and gets the URL that has now.
+ *
+ * Sources and the content are compared by the path the new application gets
+ * the request at, which has the folder of a site that lived in one.
  */
 class RuleCandidates
 {
@@ -50,7 +53,7 @@ class RuleCandidates
             }
 
             // Such a rule only adds a slash or changes the case; the content keeps its own redirect.
-            if ($this->address($rule->to) === $source) {
+            if ($this->address($this->target($rule)) === $source) {
                 continue;
             }
 
@@ -75,7 +78,7 @@ class RuleCandidates
     private function candidate(string $source, RedirectRule $rule, array $rules, ContentAddresses $content): ?RedirectCandidate
     {
         $status = $rule->status;
-        $target = $rule->to;
+        $target = $this->target($rule);
         $visited = [$source => true];
 
         while (($address = $this->address($target)) !== null) {
@@ -90,14 +93,14 @@ class RuleCandidates
             }
 
             $visited[$address] = true;
-            $target = $rules[$address]->to;
+            $target = $this->target($rules[$address]);
             // One temporary step makes the whole way temporary.
             $status = $rules[$address]->isPermanent() ? $status : $rules[$address]->status;
         }
 
-        $local = $this->site->local(RuleTarget::clean($target));
+        $local = $this->site->local($target);
         $to = $local === null ? $this->external($target) : $this->newUrl($local, $content);
-        $written = $to ?? $this->withoutTrailingSlash((string) $local);
+        $written = $to ?? $this->unknown($target, $local);
 
         if (RedirectPath::normalise($written) === $source) {
             // An address the site had before, which the content has again now.
@@ -141,7 +144,7 @@ class RuleCandidates
             }
         }
 
-        $url = $query === '' ? null : $content->newUrl($path.$query);
+        $url = $query === '' ? null : $content->newUrl($this->site->requestPath($path.$query));
 
         if ($url !== null) {
             return $url.$fragment;
@@ -151,7 +154,7 @@ class RuleCandidates
             return $path.$query.$fragment;
         }
 
-        $url = $content->newUrl($path);
+        $url = $content->newUrl($this->site->requestPath($path));
 
         if ($url === null) {
             $post = $this->posts->find($path);
@@ -172,9 +175,19 @@ class RuleCandidates
             return null;
         }
 
-        $local = $this->site->local($rule->from);
+        $local = $this->site->local($rule->sourceFromFrontPage ? $this->site->fromFrontPage($rule->from) : $rule->from);
 
-        return $local === null ? null : RedirectPath::normalise($local);
+        return $local === null ? null : RedirectPath::normalise($this->site->requestPath($local));
+    }
+
+    /**
+     * The target of a rule as browsers read it.
+     */
+    private function target(RedirectRule $rule): string
+    {
+        $target = RuleTarget::clean($rule->to);
+
+        return $rule->targetFromFrontPage ? $this->site->fromFrontPage($target) : $target;
     }
 
     /**
@@ -183,33 +196,56 @@ class RuleCandidates
      */
     private function address(string $target): ?string
     {
-        $local = $this->site->local(RuleTarget::clean($target));
+        $local = $this->site->local($target);
 
-        return $local === null ? null : RedirectPath::normalise(explode('#', $local)[0]);
+        return $local === null ? null : RedirectPath::normalise($this->site->requestPath(explode('#', $local)[0]));
     }
 
     private function obstacle(RedirectRule $rule, ?string $source): ?string
     {
         return match (true) {
             $source === null => 'has no address of the old site as its source',
-            $source === '/' => 'starts at the front page',
+            $source === RedirectPath::normalise($this->site->requestPath('/')) => 'starts at the front page',
             mb_strlen($source) > self::MAX_SOURCE => 'has a source that is too long',
             RuleTarget::clean($rule->to) === '' => 'has no target',
-            $this->site->local(RuleTarget::clean($rule->to)) === null && RuleTarget::host($rule->to) === null => 'has a target that is no web address',
+            ! RuleTarget::isWebAddress($rule->to) => 'has a target that is no web address',
             default => null,
         };
     }
 
-    private function external(string $target): string
+    /**
+     * The address of another site. Null for one of the old domain outside of
+     * the folder the site lived in, of which nothing is known.
+     */
+    private function external(string $target): ?string
     {
-        $target = RuleTarget::clean($target);
+        $host = RuleTarget::host($target);
 
-        return str_starts_with($target, '//') ? 'https:'.$target : $target;
+        if ($host === null || $this->site->isOldHost($host)) {
+            return null;
+        }
+
+        return $this->withScheme($target);
     }
 
-    private function withoutTrailingSlash(string $local): string
+    /**
+     * What is written for a target that is no known content: its path, or the
+     * full URL when it leads out of the folder the site lived in.
+     */
+    private function unknown(string $target, ?string $local): string
     {
-        return (string) preg_replace('~(?<=[^/])/+(?=[?#]|$)~', '', $local, 1);
+        if ($local === null && RuleTarget::host($target) !== null) {
+            return $this->withScheme($target);
+        }
+
+        $path = $local === null ? '/'.ltrim($target, '/') : $this->site->requestPath($local);
+
+        return (string) preg_replace('~(?<=[^/])/+(?=[?#]|$)~', '', $path, 1);
+    }
+
+    private function withScheme(string $url): string
+    {
+        return str_starts_with($url, '//') ? 'https:'.$url : $url;
     }
 
     private function leftOut(RedirectRule $rule, string $obstacle): RedirectCandidate

@@ -17,6 +17,8 @@ final readonly class RedirectRule
      * @param  string  $from  the address or pattern as the plugin stores it
      * @param  string  $to  the target as the plugin stores it
      * @param  string|null  $obstacle  why the redirects table cannot hold it: "uses a regular expression"
+     * @param  bool  $sourceFromFrontPage  the address counts from the front page of the site, not of the domain
+     * @param  bool  $targetFromFrontPage  so does a target without a host
      */
     private function __construct(
         public string $plugin,
@@ -25,15 +27,25 @@ final readonly class RedirectRule
         public string $to,
         public int $status,
         public ?string $obstacle,
+        public bool $sourceFromFrontPage,
+        public bool $targetFromFrontPage,
     ) {}
 
-    public static function make(string $plugin, int $id, string $from, string $to, int $status, ?string $obstacle = null): self
-    {
+    public static function make(
+        string $plugin,
+        int $id,
+        string $from,
+        string $to,
+        int $status,
+        ?string $obstacle = null,
+        bool $sourceFromFrontPage = false,
+        bool $targetFromFrontPage = false,
+    ): self {
         if ($obstacle === null && ! in_array($status, self::REDIRECTS, true)) {
             $obstacle = sprintf('answers with status %d instead of redirecting', $status);
         }
 
-        return new self($plugin, $id, trim($from), trim($to), $status, $obstacle);
+        return new self($plugin, $id, trim($from), trim($to), $status, $obstacle, $sourceFromFrontPage, $targetFromFrontPage);
     }
 
     /**

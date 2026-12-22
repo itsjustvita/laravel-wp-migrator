@@ -311,6 +311,8 @@ php artisan wp:password-stats
 
 The `redirects` importer runs last. It works out the URLs of the old site from its permalink settings: posts, pages with their hierarchy, custom post types, category, tag and author archives, attachment pages, and query URLs such as `/?p=123`. WP also remembers the slug and the date a published post had before they were changed, so those addresses are covered too. Each URL gets a redirect to its new URL from the URL resolver, unless the URL stays the same. Attachment pages redirect to the file. The address the page on the front page had under its own slug redirects to `/`, and a site without posts gets no redirects for category, tag and author archives, which showed nothing. Set the archive patterns in `urls.term_patterns` and `urls.author_pattern`, or set them to `null` to leave those archives out.
 
+The old addresses of a site that lived in a folder, such as `https://example.com/blog/`, start with that folder: `/blog/2026/hello` and `/blog/?p=123`. The old front page `/blog` leads to the new one, unless the new site has content below `/blog`; the report then says so, since an overview may be there. `wp:check` shows the folder. It comes from the address in the source database, so set `WP_MIGRATOR_SITE_URL` to the public address of the old site when the database is a copy that ran elsewhere, such as on a staging server. The folder of a local copy, such as `http://localhost/copy`, is ignored. If the new application lives in a folder itself, set `APP_URL` with the folder before the import.
+
 The redirects the old site had are carried over as well, from Redirection, Rank Math, Yoast SEO Premium and Safe Redirect Manager:
 
 - Only rules that are switched on count. When several match an address, the one the plugin would have used wins; the rules of an active plugin come before those a former one left behind.
@@ -321,7 +323,7 @@ The redirects the old site had are carried over as well, from Redirection, Rank 
 
 Planted rules are a common way to send the visitors of a hacked site elsewhere, so `wp:check`, the import report and the migration plan name the other sites that rules lead to. Set `redirects.plugin_rules` to `false` to import none.
 
-Register the middleware globally, so it also sees requests no route matches. It answers a 404 for an old address with its redirect, with the query string first and then without it, and counts the hit:
+Register the middleware globally, so it also sees requests no route matches. It answers a 404 for an old address with its redirect, with the query string first and then without it, and counts the hit. Addresses with an ID, such as `/?p=123`, are answered before the application handles the request, since a page exists there. For a site from a folder, a rule for any other query, such as `/blog/?site=3`, only works in the middleware when the new site has no page at `/blog`; the exports below have no such limit.
 
 ```php
 // bootstrap/app.php

@@ -9,6 +9,7 @@ use Illuminate\Config\Repository;
 use ItsJustVita\WpMigrator\Content\Urls\AuthorReference;
 use ItsJustVita\WpMigrator\Content\Urls\MediaUrls;
 use ItsJustVita\WpMigrator\Content\Urls\PostUrlIndex;
+use ItsJustVita\WpMigrator\Content\Urls\SiteUrls;
 use ItsJustVita\WpMigrator\Content\Urls\TermIndex;
 use ItsJustVita\WpMigrator\Content\Urls\UrlResolver;
 use ItsJustVita\WpMigrator\Import\ImportMap;
@@ -22,7 +23,8 @@ use ItsJustVita\WpMigrator\Source\WpDatabase;
  * pages and custom post types, category, tag and author archives, attachment
  * pages, the permalinks posts had before their slug or date was changed, and
  * the ?p=, ?page_id=, ?cat=, ?tag=, ?author= and ?attachment_id= forms that
- * work regardless of the permalink structure.
+ * work regardless of the permalink structure. A site that lived in a folder
+ * has the folder in front of all of them.
  */
 class OldUrls
 {
@@ -35,16 +37,67 @@ class OldUrls
         private readonly MediaUrls $media,
         private readonly Repository $config,
         private readonly SourceStats $stats,
+        private readonly SiteUrls $site,
     ) {}
 
     /**
-     * In the order WP decides whose address it is: public content first, then
-     * former permalinks. Drafts and the like come last, since WP showed
-     * nothing there.
+     * The old addresses as the new application gets requests for them.
      *
      * @return Generator<int, RedirectCandidate>
      */
     public function candidates(): Generator
+    {
+        $front = RedirectPath::normalise($this->site->requestPath('/'));
+        $targets = [];
+
+        foreach ($this->addresses() as $candidate) {
+            if ($candidate->public && $candidate->to !== null) {
+                $targets[RedirectPath::normalise($candidate->to)] = true;
+            }
+
+            yield new RedirectCandidate(
+                array_map($this->site->requestPath(...), $candidate->from),
+                $candidate->to,
+                $candidate->sourceId,
+                $candidate->label,
+                $candidate->public,
+            );
+        }
+
+        if ($front !== '/' && ! isset($targets[$front])) {
+            yield $this->frontPage($front, array_keys($targets));
+        }
+    }
+
+    /**
+     * The front page of a site that lived in a folder. Content of the new
+     * site below its address speaks for an overview there, which a redirect
+     * in the web server would hide.
+     *
+     * @param  list<array-key>  $targets
+     */
+    private function frontPage(string $front, array $targets): RedirectCandidate
+    {
+        foreach ($targets as $target) {
+            if (str_starts_with((string) $target, $front.'/')) {
+                return new RedirectCandidate([], null, 0, 'front page', obstacle: sprintf(
+                    'The old front page %s has no redirect: the new site has content below this address, so its overview may be there. Add a redirect if nothing answers.',
+                    $front,
+                ));
+            }
+        }
+
+        return new RedirectCandidate([$front], '/', 0, 'front page');
+    }
+
+    /**
+     * From the front page of the old site on, in the order WP decides whose
+     * address it is: public content first, then former permalinks. Drafts and
+     * the like come last, since WP showed nothing there.
+     *
+     * @return Generator<int, RedirectCandidate>
+     */
+    private function addresses(): Generator
     {
         $structure = (string) $this->db->option('permalink_structure');
         $pretty = $structure !== '';

@@ -8,7 +8,8 @@ use ItsJustVita\WpMigrator\Source\WpDatabase;
 
 /**
  * Safe Redirect Manager stores each rule as a post of the type redirect_rule
- * with its settings in post meta.
+ * with its settings in post meta. The address counts from the front page of
+ * the site, while the target goes to the browser as it is.
  */
 final readonly class SafeRedirectManagerSource implements RuleSource
 {
@@ -79,6 +80,7 @@ final readonly class SafeRedirectManagerSource implements RuleSource
                 str_ends_with($from, '*') => 'uses a wildcard',
                 default => null,
             },
+            sourceFromFrontPage: true,
         );
     }
 }

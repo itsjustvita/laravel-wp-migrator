@@ -19,6 +19,8 @@ class SiteUrls
 
     private ?string $homePath = null;
 
+    private ?string $folder = null;
+
     /** @var list<string>|null */
     private ?array $uploadPaths = null;
 
@@ -49,8 +51,9 @@ class SiteUrls
 
     /**
      * An address of the old site from its front page on, with its query and
-     * fragment: "/2026/hello?x=1". Null when the URL leads to another site or
-     * is no web address. A path may lack its leading slash.
+     * fragment: "/2026/hello?x=1". Null when the URL leads to another site,
+     * out of the folder the site lived in, or is no web address. A path may
+     * lack its leading slash.
      */
     public function local(string $url): ?string
     {
@@ -69,11 +72,80 @@ class SiteUrls
         $path = '/'.ltrim($url, '/');
         $home = $this->homePath();
 
-        if ($home !== '' && preg_match('~^'.preg_quote($home, '~').'(?=[/?#]|$)~i', $path) === 1) {
-            return '/'.ltrim(substr($path, strlen($home)), '/');
+        if ($home === '') {
+            return $path;
         }
 
-        return $path;
+        return preg_match('~^'.preg_quote($home, '~').'(?=[/?#]|$)~i', $path) === 1
+            ? '/'.ltrim(substr($path, strlen($home)), '/')
+            : null;
+    }
+
+    /**
+     * A path that counts from the front page of the old site, as some plugins
+     * store it, with the folder the site lived in. One that has it already
+     * and full URLs stay as they are.
+     */
+    public function fromFrontPage(string $url): string
+    {
+        if (self::host($url) !== null || preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) === 1) {
+            return $url;
+        }
+
+        $path = '/'.ltrim($url, '/');
+        $home = $this->homePath();
+
+        return stripos($path, $home.'/') === 0 ? $path : $home.$path;
+    }
+
+    /**
+     * The path the new application gets requests for an address of the old
+     * site at: "/blog/hello" for "/hello" of a site that lived in /blog. The
+     * folder the application lives in itself is not part of it, as in the
+     * paths of its routes.
+     */
+    public function requestPath(string $local): string
+    {
+        return $this->folder().$local;
+    }
+
+    /**
+     * The folder the addresses of the old site start with for the new
+     * application, without a trailing slash: "" or "/blog".
+     */
+    public function folder(): string
+    {
+        if ($this->folder !== null) {
+            return $this->folder;
+        }
+
+        $home = $this->homePath();
+
+        // The database of a copy at http://localhost/copy names a folder visitors never saw.
+        if ($home === '' || $this->isLocalCopy()) {
+            return $this->folder = '';
+        }
+
+        $app = $this->config->get('app.url');
+        $app = is_string($app) ? rtrim((string) parse_url($app, PHP_URL_PATH), '/') : '';
+
+        return $this->folder = stripos($home.'/', $app.'/') === 0 ? substr($home, strlen($app)) : $home;
+    }
+
+    private function isLocalCopy(): bool
+    {
+        $host = trim((string) self::host($this->withHost((string) $this->homeUrl())), '[]');
+
+        return filter_var($host, FILTER_VALIDATE_IP) !== false
+            || preg_match('/(?:^|\.)(?:localhost|test|local)$/', $host) === 1;
+    }
+
+    /**
+     * A site address that may lack its scheme, in a form that names the host.
+     */
+    private function withHost(string $url): string
+    {
+        return str_contains($url, '//') ? $url : '//'.$url;
     }
 
     /**
@@ -85,7 +157,7 @@ class SiteUrls
             return $this->homePath;
         }
 
-        $path = parse_url((string) $this->homeUrl(), PHP_URL_PATH);
+        $path = parse_url($this->withHost((string) $this->homeUrl()), PHP_URL_PATH);
 
         return $this->homePath = is_string($path) ? rtrim($path, '/') : '';
     }
@@ -145,7 +217,7 @@ class SiteUrls
                 continue;
             }
 
-            $host = parse_url(str_contains($url, '//') ? $url : '//'.$url, PHP_URL_HOST);
+            $host = parse_url($this->withHost($url), PHP_URL_HOST);
 
             if (is_string($host) && $host !== '') {
                 $hosts[] = $this->normaliseHost($host);

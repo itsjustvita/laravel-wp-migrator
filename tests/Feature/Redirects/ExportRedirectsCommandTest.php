@@ -109,10 +109,21 @@ it('exports redirects from and to addresses with a query or a fragment', functio
     Redirect::create(['from_path' => '/form', 'to_path' => '/contact#form']);
 
     expect(export(['--format' => 'apache']))
-        ->toContain("RewriteCond %{QUERY_STRING} \"^id=12$\"\nRewriteRule \"^/?product\\.php$\" \"/contact?#form\" [R=301,L,NE]")
+        ->toContain("RewriteCond %{QUERY_STRING} \"^id=12$\"\nRewriteRule \"^/?product\\.php/?$\" \"/contact?#form\" [R=301,L,NE]")
         ->toContain("RewriteCond %{QUERY_STRING} \"^site=3$\"\nRewriteRule \"^/?$\" \"/contact?subject=x#form\" [R=301,L,NE]")
         ->toContain('RewriteRule "^/?form/?$" "/contact#form" [R=301,L,NE,NC]')
         ->and(export(['--format' => 'nginx']))
         ->toContain('    "/product.php?id=12" "/contact#form";')
         ->toContain('    "/?site=3" "/contact?subject=x#form";');
+});
+
+it('exports the query addresses of a site in a folder with and without the slash', function () {
+    Redirect::create(['from_path' => '/site?p=12', 'to_path' => '/blog/hello']);
+    Redirect::create(['from_path' => '/?p=13', 'to_path' => '/blog/world']);
+
+    expect(export(['--format' => 'nginx']))
+        ->toContain("    \"/site?p=12\" \"/blog/hello\";\n    \"/site/?p=12\" \"/blog/hello\";\n    \"/?p=13\" \"/blog/world\";\n}")
+        ->and(export(['--format' => 'apache']))
+        ->toContain("RewriteCond %{QUERY_STRING} \"^p=12$\"\nRewriteRule \"^/?site/?$\" \"/blog/hello?\"")
+        ->toContain("RewriteCond %{QUERY_STRING} \"^p=13$\"\nRewriteRule \"^/?$\" \"/blog/world?\"");
 });

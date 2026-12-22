@@ -649,6 +649,26 @@ it('removes the redirects from earlier addresses of removed content and keeps th
     ])->and(importAndPrune()->counts()['redirects'])->toMatchArray(['created' => 0, 'updated' => 0]);
 });
 
+it('removes the redirects of removed content of a site in a folder, also those written without it', function () {
+    $this->site->option('home', 'https://old.example.com/site');
+    $this->site->option('permalink_structure', '/%postname%/');
+    $gone = $this->site->post(['post_title' => 'Gone', 'post_name' => 'gone', 'post_author' => 0]);
+    $earlier = $this->site->post(['post_title' => 'Earlier', 'post_name' => 'earlier', 'post_author' => 0]);
+    $this->site->post(['post_title' => 'Kept', 'post_name' => 'kept', 'post_author' => 0]);
+    importWithoutPruning();
+    expect(Redirect::query()->where('from_path', '/site/gone')->value('to_path'))->toBe('/blog/gone');
+    // As an earlier version wrote them.
+    Redirect::query()->where('to_path', '/blog/earlier')->get()->each(fn (Redirect $redirect) => $redirect->update(['from_path' => str_replace(['/site?', '/site'], ['/?', ''], $redirect->from_path)]));
+    expect(Redirect::query()->where('from_path', '/?p='.$earlier)->exists())->toBeTrue();
+    deleteSourcePost($this->site, $gone);
+    deleteSourcePost($this->site, $earlier);
+
+    importAndPrune();
+
+    expect(Redirect::query()->whereIn('to_path', ['/blog/gone', '/blog/earlier'])->count())->toBe(0)
+        ->and(Redirect::query()->where('from_path', '/site/kept')->value('to_path'))->toBe('/blog/kept');
+});
+
 it('shows in a dry run what it would remove and removes nothing', function () {
     $gone = $this->site->post(['post_title' => 'Gone', 'post_author' => 0]);
     $image = sourceImage($this->site, $this->uploads);

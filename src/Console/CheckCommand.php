@@ -6,6 +6,7 @@ namespace ItsJustVita\WpMigrator\Console;
 
 use Illuminate\Config\Repository;
 use Illuminate\Console\Command;
+use ItsJustVita\WpMigrator\Content\Urls\SiteUrls;
 use ItsJustVita\WpMigrator\Detection\Suspicious\SuspiciousContent;
 use ItsJustVita\WpMigrator\Detection\UnsupportedContentDetector;
 use ItsJustVita\WpMigrator\Redirects\Rules\RedirectRules;
@@ -44,6 +45,7 @@ class CheckCommand extends Command
         SuspiciousContent $suspicious,
         LeftOutTaxonomies $leftOut,
         RedirectRules $redirects,
+        SiteUrls $site,
     ): int {
         $this->newLine();
         $this->line('<options=bold> Source</>');
@@ -53,6 +55,11 @@ class CheckCommand extends Command
         }
 
         $siteUrl = $this->checkSiteUrl($db, $config);
+
+        if ($site->folder() !== '') {
+            $this->components->twoColumnDetail('Old addresses', 'start with '.$site->folder());
+        }
+
         $this->checkUploads($config, $siteUrl);
 
         $this->printCounts($stats, $config, $leftOut, $redirects);

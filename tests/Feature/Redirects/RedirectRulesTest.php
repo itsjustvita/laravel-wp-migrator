@@ -219,7 +219,7 @@ it('leads to the imported file of a site in a subdirectory', function () {
 
     importRules();
 
-    expect(redirectOf('/prices.pdf'))->toBe('/storage/wp-uploads/2026/01/prices.pdf');
+    expect(redirectOf('/site/prices.pdf'))->toBe('/storage/wp-uploads/2026/01/prices.pdf');
 });
 
 it('leads to the published post when a draft has its earlier address now', function () {
@@ -396,9 +396,9 @@ it('reads rules of a site in a subdirectory from its front page on', function ()
 
     importRules();
 
-    expect(redirectOf('/promo'))->toBe('/blog/hello')
-        ->and(redirectOf('/home'))->toBe('/')
-        ->and(redirectOf('/other'))->toBe('/sitemap');
+    expect(redirectOf('/site/promo'))->toBe('/blog/hello')
+        ->and(redirectOf('/site/home'))->toBe('/')
+        ->and(redirectOf('/site/other'))->toBe('/sitemap');
 });
 
 it('changes nothing on a second run and follows changes of a rule', function () {

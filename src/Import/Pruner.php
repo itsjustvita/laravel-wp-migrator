@@ -10,6 +10,7 @@ use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use ItsJustVita\WpMigrator\Content\Urls\SiteUrls;
 use ItsJustVita\WpMigrator\Database\Tables;
 use ItsJustVita\WpMigrator\Import\Importers\NavigationImporter;
 use ItsJustVita\WpMigrator\Models\Comment;
@@ -59,6 +60,7 @@ class Pruner
         private readonly UserReader $users,
         private readonly CommentReader $comments,
         private readonly OldUrls $oldUrls,
+        private readonly SiteUrls $site,
         private readonly ImportMap $map,
         private readonly Repository $config,
         private readonly FilesystemFactory $filesystems,
@@ -340,6 +342,9 @@ class Pruner
         if ($from === []) {
             return [];
         }
+
+        // Before 1.8.1 the redirects of a site in a folder were written without it.
+        $from = [...array_map($this->site->requestPath(...), $from), ...$from];
 
         return array_values(array_map(strval(...), Redirect::query()
             ->whereIn('from_path', array_map(RedirectPath::normalise(...), $from))

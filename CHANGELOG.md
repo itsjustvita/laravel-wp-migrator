@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/). Since 1.0, breaking changes to the public API come only with a new major version; the README lists what the public API covers.
 
+## [Unreleased]
+
+### Fixed
+
+- The redirects of a site that lived in a folder, such as `https://example.com/blog/`, start with that folder. They were written without it, so none of them fired. The old front page of such a site gets a redirect as well. Run `wp:import --only=redirects` to write the missing ones. Redirects an earlier run wrote without the folder stay in the table.
+- Rules of redirect plugins are read as each plugin stores them for a site in a folder: with the folder in Redirection, without it in Rank Math, Yoast SEO Premium and Safe Redirect Manager. A target outside of the folder is no longer mistaken for content of the site.
+- The redirect middleware answers query addresses such as `/blog/?p=12` also when the new site has a page at `/blog`. The exports for nginx and Apache cover them with and without the slash.
+
+### Changed
+
+- `wp:check` shows the folder the old addresses start with. If the database is a copy that ran in a folder elsewhere, set `WP_MIGRATOR_SITE_URL` to the public address of the old site.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added

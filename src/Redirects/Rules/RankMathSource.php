@@ -10,7 +10,9 @@ use ItsJustVita\WpMigrator\Support\Serialized;
 
 /**
  * Rank Math keeps its redirections in a table of its own, each with one or
- * more sources. The rule changed last is tried first.
+ * more sources. The rule changed last is tried first. Sources count from the
+ * front page of the site, and so did the targets before the plugin completed
+ * them.
  */
 final readonly class RankMathSource implements RuleSource
 {
@@ -57,6 +59,8 @@ final readonly class RankMathSource implements RuleSource
                         'regex' => 'uses a regular expression',
                         default => 'matches only a part of the address',
                     },
+                    sourceFromFrontPage: true,
+                    targetFromFrontPage: true,
                 );
             }
         }

@@ -20,8 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Paths are only looked up once the application answered with 404, first with
  * the query string, as in /product.php?id=12, then without. Query URLs such
- * as /?p=12 hit the front page, which exists, so they are looked up before
- * the request is handled.
+ * as /?p=12, or /blog/?p=12 of a site that lived in /blog, hit a page that may
+ * exist, so they are looked up before the request is handled.
  */
 class RedirectMissingPages
 {
@@ -33,10 +33,11 @@ class RedirectMissingPages
             return $next($request);
         }
 
+        $path = '/'.ltrim($request->path(), '/');
         $query = $request->server->getString('QUERY_STRING');
 
-        if ($request->path() === '/' && $query !== '') {
-            $redirect = $this->find('/?'.$query);
+        if ($query !== '' && ($path === '/' || Arr::hasAny($request->query(), self::QUERY_KEYS))) {
+            $redirect = $this->find($path.'?'.$query);
 
             if ($redirect !== null) {
                 return $this->redirect($redirect, []);
@@ -49,7 +50,7 @@ class RedirectMissingPages
                     continue;
                 }
 
-                $redirect = $this->find('/?'.$key.'='.$value);
+                $redirect = $this->find($path.'?'.$key.'='.$value);
 
                 if ($redirect !== null) {
                     return $this->redirect($redirect, Arr::except($request->query(), $key));
@@ -63,7 +64,6 @@ class RedirectMissingPages
             return $response;
         }
 
-        $path = '/'.$request->path();
         $redirect = $query === '' ? null : $this->find($path.'?'.$query);
 
         if ($redirect !== null) {
