@@ -6,6 +6,7 @@ namespace ItsJustVita\WpMigrator\Tests\Support;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Str;
 
 /**
@@ -269,5 +270,110 @@ final class SourceSite
         ], $attributes);
 
         return (int) $this->table('comments')->insertGetId($row, 'comment_ID');
+    }
+
+    /**
+     * A rule of the Redirection plugin.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function redirectionRule(string $from, string $to, array $attributes = []): int
+    {
+        $this->pluginTable('redirection_items', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->mediumText('url');
+            $table->string('match_url', 2000)->nullable();
+            $table->text('match_data')->nullable();
+            $table->unsignedInteger('regex')->default(0);
+            $table->unsignedInteger('position')->default(0);
+            $table->unsignedInteger('last_count')->default(0);
+            $table->integer('group_id')->default(0);
+            $table->string('status', 20)->default('enabled');
+            $table->string('action_type', 20);
+            $table->unsignedInteger('action_code');
+            $table->mediumText('action_data')->nullable();
+            $table->string('match_type', 20);
+            $table->text('title')->nullable();
+        });
+
+        return (int) $this->table('redirection_items')->insertGetId([
+            'url' => $from,
+            'match_url' => mb_strtolower(rtrim($from, '/')),
+            'group_id' => 1,
+            'action_type' => 'url',
+            'action_code' => 301,
+            'action_data' => $to,
+            'match_type' => 'url',
+            ...$attributes,
+        ]);
+    }
+
+    /**
+     * A redirection of Rank Math, which stores sources without a leading slash.
+     *
+     * @param  string|list<array{pattern: string, comparison: string}>  $sources
+     * @param  array<string, mixed>  $attributes
+     */
+    public function rankMathRule(string|array $sources, string $to, array $attributes = []): int
+    {
+        $this->pluginTable('rank_math_redirections', function (Blueprint $table): void {
+            $table->bigIncrements('id');
+            $table->longText('sources');
+            $table->text('url_to');
+            $table->unsignedSmallInteger('header_code');
+            $table->unsignedBigInteger('hits')->default(0);
+            $table->string('status', 25)->default('active');
+            $table->dateTime('created')->nullable();
+            $table->dateTime('updated')->nullable();
+        });
+
+        $sources = is_array($sources) ? $sources : [['pattern' => $sources, 'comparison' => 'exact']];
+
+        return (int) $this->table('rank_math_redirections')->insertGetId([
+            'sources' => serialize(array_map(fn (array $source): array => ['ignore' => '', ...$source], $sources)),
+            'url_to' => $to,
+            'header_code' => 301,
+            'updated' => self::NOW,
+            ...$attributes,
+        ]);
+    }
+
+    /**
+     * The redirects of Yoast SEO Premium.
+     *
+     * @param  list<array<string, mixed>>  $redirects
+     */
+    public function yoastRedirects(array $redirects): self
+    {
+        return $this->option('wpseo-premium-redirects-base', serialize($redirects));
+    }
+
+    /**
+     * A rule of Safe Redirect Manager.
+     *
+     * @param  array<string, mixed>  $attributes  of the post
+     */
+    public function safeRedirectRule(string $from, string $to, int $status = 301, bool $regex = false, array $attributes = []): int
+    {
+        $id = $this->post(['post_type' => 'redirect_rule', 'post_title' => 'Redirect', 'post_name' => 'redirect-'.Str::random(6), ...$attributes]);
+
+        $this->postMeta($id, '_redirect_rule_from', $from)
+            ->postMeta($id, '_redirect_rule_to', $to)
+            ->postMeta($id, '_redirect_rule_status_code', (string) $status)
+            ->postMeta($id, '_redirect_rule_from_regex', $regex ? '1' : '');
+
+        return $id;
+    }
+
+    /**
+     * @param  callable(Blueprint): void  $columns
+     */
+    private function pluginTable(string $table, callable $columns): void
+    {
+        $schema = $this->connection->getSchemaBuilder();
+
+        if (! $schema->hasTable($this->prefix.$table)) {
+            $schema->create($this->prefix.$table, $columns(...));
+        }
     }
 }

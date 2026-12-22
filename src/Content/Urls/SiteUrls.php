@@ -34,6 +34,33 @@ class SiteUrls
     }
 
     /**
+     * An address of the old site from its front page on, with its query and
+     * fragment: "/2026/hello?x=1". Null when the URL leads to another site or
+     * is no web address. A path may lack its leading slash.
+     */
+    public function local(string $url): ?string
+    {
+        if (preg_match('~^(?:https?:)?//([^/?#:]*)(?::\d+)?(.*)$~is', $url, $matches) === 1) {
+            if (! $this->isOldHost($matches[1])) {
+                return null;
+            }
+
+            $url = $matches[2];
+        } elseif (preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) === 1) {
+            return null;
+        }
+
+        $path = '/'.ltrim($url, '/');
+        $home = $this->homePath();
+
+        if ($home !== '' && preg_match('~^'.preg_quote($home, '~').'(?=[/?#]|$)~i', $path) === 1) {
+            return '/'.ltrim(substr($path, strlen($home)), '/');
+        }
+
+        return $path;
+    }
+
+    /**
      * The path the site lives under, without a trailing slash: "" or "/blog".
      */
     public function homePath(): string

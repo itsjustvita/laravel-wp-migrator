@@ -203,3 +203,18 @@ it('says when nothing suspicious was found', function () {
     expect(Artisan::output())->toMatch('/Content, options and uploads \.+ nothing found/')
         ->not->toContain('The import keeps HTML as it is.');
 });
+
+it('counts the redirect rules of plugins and names the ones to rebuild by hand', function () {
+    $site = $this->source();
+    $site->option('home', 'https://old.example.com');
+    $site->redirectionRule('/a', '/b');
+    $site->redirectionRule('^/c', '/d', ['regex' => 1]);
+    $site->safeRedirectRule('/e', '/f');
+
+    Artisan::call('wp:check');
+
+    expect(Artisan::output())
+        ->toMatch('/Redirect rules \(Redirection\) \.+ 2, 1 of them not imported\s*$/m')
+        ->toMatch('/Redirect rules \(Safe Redirect Manager\) \.+ 1\s*$/m')
+        ->toMatch('/redirect_rule \(publish 1\) \.+ 1, imported as redirects\s*$/m');
+});

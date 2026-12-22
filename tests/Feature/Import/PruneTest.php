@@ -622,6 +622,33 @@ it('removes the redirects that pointed to removed content', function () {
         ->and($report->toMarkdown())->toContain(sprintf('- redirects: %d that pointed to them', $before - 5));
 });
 
+it('removes the redirects from earlier addresses of removed content and keeps the rules of plugins', function () {
+    $this->site->option('home', 'https://old.example.com');
+    $this->site->option('permalink_structure', '/%postname%/');
+    $gone = $this->site->post(['post_title' => 'Gone', 'post_name' => 'gone', 'post_author' => 0]);
+    $this->site->postMeta($gone, '_wp_old_slug', 'before');
+    $this->site->post(['post_title' => 'Kept', 'post_name' => 'kept', 'post_author' => 0]);
+    $this->site->redirectionRule('/promo', '/kept');
+    $this->site->redirectionRule('/gone-promo', '/gone');
+    $this->site->redirectionRule('/shop', 'https://shop.example.org/');
+    importWithoutPruning();
+    expect(Redirect::query()->where('from_path', '/before')->value('to_path'))->toBe('/blog/gone')
+        ->and(Redirect::query()->where('from_path', '/gone-promo')->value('to_path'))->toBe('/blog/gone');
+    deleteSourcePost($this->site, $gone);
+
+    importAndPrune();
+    $left = Redirect::query()->where('from_path', 'not like', '/?%')->pluck('to_path', 'from_path')->all();
+    ksort($left);
+
+    // The rule is still there on the old site and leads nowhere, as it does there.
+    expect($left)->toBe([
+        '/gone-promo' => '/gone',
+        '/kept' => '/blog/kept',
+        '/promo' => '/blog/kept',
+        '/shop' => 'https://shop.example.org/',
+    ])->and(importAndPrune()->counts()['redirects'])->toMatchArray(['created' => 0, 'updated' => 0]);
+});
+
 it('shows in a dry run what it would remove and removes nothing', function () {
     $gone = $this->site->post(['post_title' => 'Gone', 'post_author' => 0]);
     $image = sourceImage($this->site, $this->uploads);

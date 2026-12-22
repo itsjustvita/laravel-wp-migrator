@@ -135,3 +135,21 @@ it('explains every kind of finding', function () {
     expect(SuspiciousContent::advice('options'))->toContain('Options are not imported')
         ->and(SuspiciousContent::advice('uploads'))->toContain('never copies');
 });
+
+it('finds redirect rules that lead to other sites', function () {
+    $this->site->redirectionRule('/contact', '/kontakt');
+    expect(suspicions())->toBe([]);
+
+    $this->site->redirectionRule('/shop', 'https://casino.example/');
+
+    expect(app(SuspiciousContent::class)->findings())->toHaveCount(1)
+        ->and(suspicions())->toBe(['redirects' => 'Redirects to other sites: 1 rule to casino.example'])
+        ->and(SuspiciousContent::advice('redirects'))->toContain('redirects.plugin_rules');
+
+    foreach (range(1, 6) as $i) {
+        $this->site->redirectionRule('/x'.$i, 'https://h'.$i.'.example/');
+        $this->site->redirectionRule('/y'.$i, 'https://h'.$i.'.example/');
+    }
+
+    expect(suspicions()['redirects'])->toBe('Redirects to other sites: 13 rules to h1.example, h2.example, h3.example, h4.example, h5.example, …');
+});

@@ -102,3 +102,17 @@ it('encodes the query of nginx keys', function () {
 
     expect(export(['--format' => 'nginx']))->toContain('    "/?tag=c%2B%2B%20und%20mehr" "/x";');
 });
+
+it('exports redirects from and to addresses with a query or a fragment', function () {
+    Redirect::create(['from_path' => '/product.php?id=12', 'to_path' => '/contact#form']);
+    Redirect::create(['from_path' => '/?site=3', 'to_path' => '/contact?subject=x#form']);
+    Redirect::create(['from_path' => '/form', 'to_path' => '/contact#form']);
+
+    expect(export(['--format' => 'apache']))
+        ->toContain("RewriteCond %{QUERY_STRING} \"^id=12$\"\nRewriteRule \"^/?product\\.php$\" \"/contact?#form\" [R=301,L,NE]")
+        ->toContain("RewriteCond %{QUERY_STRING} \"^site=3$\"\nRewriteRule \"^/?$\" \"/contact?subject=x#form\" [R=301,L,NE]")
+        ->toContain('RewriteRule "^/?form/?$" "/contact#form" [R=301,L,NE,NC]')
+        ->and(export(['--format' => 'nginx']))
+        ->toContain('    "/product.php?id=12" "/contact#form";')
+        ->toContain('    "/?site=3" "/contact?subject=x#form";');
+});

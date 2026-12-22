@@ -25,6 +25,12 @@ final class PluginCatalog
 
     private const string SEO = 'Imported into seo_meta; render it with `<x-wp-seo>`.';
 
+    private const string SEO_AND_REDIRECTS = 'Imported into seo_meta; render it with `<x-wp-seo>`. Its redirects go into the redirects table.';
+
+    private const string REDIRECTS = 'Its rules are imported into the redirects table. The import report lists those that need more than an address, such as regular expressions; write routes or web server rules for them.';
+
+    private const string OTHER_REDIRECTS = 'Its rules are not imported; add them to the redirects table.';
+
     private const string FIELDS = 'Field values are imported into posts.fields as typed values.';
 
     private const string TRACKING = 'Add the tracking code to the layout, behind the cookie consent if the site needs one.';
@@ -32,14 +38,17 @@ final class PluginCatalog
     /** @var array<string, array{0: string, 1: string, 2: string}> directory => name, status, advice */
     private const array KNOWN = [
         'wordpress-seo' => ['Yoast SEO', 'handled', self::SEO],
-        'wordpress-seo-premium' => ['Yoast SEO Premium', 'handled', self::SEO],
-        'seo-by-rank-math' => ['Rank Math', 'handled', self::SEO],
-        'seo-by-rank-math-pro' => ['Rank Math PRO', 'handled', self::SEO],
+        'wordpress-seo-premium' => ['Yoast SEO Premium', 'handled', self::SEO_AND_REDIRECTS],
+        'seo-by-rank-math' => ['Rank Math', 'handled', self::SEO_AND_REDIRECTS],
+        'seo-by-rank-math-pro' => ['Rank Math PRO', 'handled', self::SEO_AND_REDIRECTS],
         'advanced-custom-fields' => ['Advanced Custom Fields', 'handled', self::FIELDS],
         'advanced-custom-fields-pro' => ['Advanced Custom Fields PRO', 'handled', self::FIELDS],
         'secure-custom-fields' => ['Secure Custom Fields', 'handled', self::FIELDS],
         'custom-post-type-ui' => ['Custom Post Type UI', 'handled', 'The posts of its post types are imported; give each post type a route.'],
-        'redirection' => ['Redirection', 'replace', 'Its own rules are not imported. Old permalinks are covered by the redirects importer; add any other rules to the redirects table.'],
+        'redirection' => ['Redirection', 'handled', self::REDIRECTS],
+        'safe-redirect-manager' => ['Safe Redirect Manager', 'handled', self::REDIRECTS],
+        'eps-301-redirects' => ['301 Redirects', 'replace', self::OTHER_REDIRECTS],
+        'simple-301-redirects' => ['Simple 301 Redirects', 'replace', self::OTHER_REDIRECTS],
         'contact-form-7' => ['Contact Form 7', 'replace', self::FORMS],
         'wpforms-lite' => ['WPForms Lite', 'replace', self::FORMS],
         'wpforms' => ['WPForms', 'replace', self::FORMS],

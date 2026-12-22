@@ -193,3 +193,65 @@ it('writes no redirects for the archives of a blog when the site has no posts', 
         ->toContain('/?page_id='.$this->team, '/veranstaltungen/concert')
         ->not->toContain('/thema/news', '/?cat='.$this->news, '/tag/php', '/?tag=php', '/author/alice', '/?author='.$this->alice);
 });
+
+it('redirects the addresses a post had under an earlier slug or date', function () {
+    $this->site->postMeta($this->hello, '_wp_old_slug', 'hallo')->postMeta($this->hello, '_wp_old_date', '2024-01-02');
+    $this->site->postMeta($this->concert, '_wp_old_slug', 'gig');
+
+    importRedirects();
+
+    expect(redirectMap())->toMatchArray([
+        '/2026/hello' => '/blog/hello',
+        '/2026/hallo' => '/blog/hello',
+        '/2024/hello' => '/blog/hello',
+        '/2024/hallo' => '/blog/hello',
+        '/veranstaltungen/gig' => '/event/concert',
+    ]);
+});
+
+it('does not redirect an earlier address that other content has now', function () {
+    config()->set('wp-migrator.urls.patterns.post', '/{slug}');
+    $this->site->option('permalink_structure', '/%postname%/');
+    $this->site->postMeta($this->hello, '_wp_old_slug', 'shared')->postMeta($this->hello, '_wp_old_slug', 'company');
+    $this->site->post(['post_name' => 'shared', 'post_author' => $this->alice]);
+
+    importRedirects();
+
+    expect(redirectMap())->not->toHaveKeys(['/shared'])
+        ->and(redirectMap())->not->toHaveKeys(['/company']);
+});
+
+it('prefers the earlier address of a published post over a draft', function () {
+    $this->site->post(['post_name' => 'hallo', 'post_status' => 'draft', 'post_date' => '2026-03-04 10:00:00']);
+    $this->site->postMeta($this->hello, '_wp_old_slug', 'hallo');
+
+    importRedirects();
+
+    expect(redirectMap()['/2026/hallo'])->toBe('/blog/hello');
+});
+
+it('writes a redirect at the new address of a draft, where visitors find nothing', function () {
+    config()->set('wp-migrator.urls.patterns.post', '/{slug}');
+    $this->site->post(['post_name' => 'summer', 'post_status' => 'draft', 'post_date' => '2026-03-04 10:00:00']);
+    $this->site->option('permalink_structure', '/%postname%/');
+    config()->set('wp-migrator.urls.patterns.event', '/events/{slug}');
+    config()->set('wp-migrator.urls.post_type_slugs', ['event' => '/']);
+    $this->site->postMeta($this->concert, '_wp_old_slug', 'summer');
+
+    importRedirects();
+
+    expect(redirectMap()['/summer'] ?? null)->toBe('/events/concert');
+});
+
+it('never redirects away from content of the new site', function () {
+    // The old address of the page is the new one of the post.
+    $blog = $this->site->page(['post_name' => 'blog', 'post_author' => $this->alice]);
+    $page = $this->site->page(['post_name' => 'hello', 'post_parent' => $blog, 'post_author' => $this->alice]);
+    config()->set('wp-migrator.urls.patterns.page', '/pages/{path}');
+
+    importRedirects();
+
+    expect(redirectMap())->not->toHaveKey('/blog/hello')
+        ->and(redirectMap()['/blog'])->toBe('/pages/blog')
+        ->and(redirectMap()['/?page_id='.$page])->toBe('/pages/blog/hello');
+});

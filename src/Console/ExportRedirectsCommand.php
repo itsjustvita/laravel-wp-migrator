@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ItsJustVita\WpMigrator\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 use ItsJustVita\WpMigrator\Models\Redirect;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -162,7 +163,7 @@ class ExportRedirectsCommand extends Command
             if ($mark !== false) {
                 $path = trim(substr($redirect->from_path, 0, $mark), '/');
                 $lines[] = 'RewriteCond %{QUERY_STRING} "^'.$this->quote($this->escapeRegex(substr($redirect->from_path, $mark + 1))).'$"';
-                $lines[] = 'RewriteRule "^/?'.$this->quote($this->escapeRegex($path)).'$" "'.$to.'?" ['.$flags.']';
+                $lines[] = 'RewriteRule "^/?'.$this->quote($this->escapeRegex($path)).'$" "'.$this->withoutRequestQuery($to).'" ['.$flags.']';
 
                 continue;
             }
@@ -172,6 +173,17 @@ class ExportRedirectsCommand extends Command
         }
 
         return implode("\n", $lines)."\n";
+    }
+
+    /**
+     * mod_rewrite adds the query of the request to a target without a "?" of
+     * its own. An empty one keeps it away.
+     */
+    private function withoutRequestQuery(string $to): string
+    {
+        $url = Str::before($to, '#');
+
+        return str_contains($url, '?') ? $to : $url.'?'.substr($to, strlen($url));
     }
 
     private function encodeUri(string $path): string

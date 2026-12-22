@@ -20,8 +20,9 @@ use ItsJustVita\WpMigrator\Source\WpDatabase;
 /**
  * Works out the URLs the old site answered to: the permalinks of posts,
  * pages and custom post types, category, tag and author archives, attachment
- * pages, and the ?p=, ?page_id=, ?cat=, ?tag=, ?author= and ?attachment_id=
- * forms that work regardless of the permalink structure.
+ * pages, the permalinks posts had before their slug or date was changed, and
+ * the ?p=, ?page_id=, ?cat=, ?tag=, ?author= and ?attachment_id= forms that
+ * work regardless of the permalink structure.
  */
 class OldUrls
 {
@@ -37,6 +38,10 @@ class OldUrls
     ) {}
 
     /**
+     * In the order WP decides whose address it is: public content first, then
+     * former permalinks. Drafts and the like come last, since WP showed
+     * nothing there.
+     *
      * @return Generator<int, RedirectCandidate>
      */
     public function candidates(): Generator
@@ -44,7 +49,7 @@ class OldUrls
         $structure = (string) $this->db->option('permalink_structure');
         $pretty = $structure !== '';
 
-        yield from $this->posts();
+        yield from $this->posts(true);
         yield from $this->attachments($structure);
 
         // The archives of a blog list posts. Without posts they showed nothing, and the new site has no such archives.
@@ -53,14 +58,21 @@ class OldUrls
             yield from $this->terms('post_tag', $pretty ? $this->base('tag_base', 'tag') : null, 'tag');
             yield from $this->authors($pretty);
         }
+
+        yield from $this->formerPosts();
+        yield from $this->posts(false);
     }
 
     /**
      * @return Generator<int, RedirectCandidate>
      */
-    private function posts(): Generator
+    private function posts(bool $public): Generator
     {
         foreach ($this->posts->all() as $post) {
+            if (($post->status === 'publish') !== $public) {
+                continue;
+            }
+
             $from = [];
             $path = $this->posts->oldPath($post->id);
 
@@ -74,7 +86,22 @@ class OldUrls
                 $from[] = '/?page_id='.$post->id;
             }
 
-            yield new RedirectCandidate($from, $this->resolver->forPost($post), $post->id, $post->type.' '.$post->slug);
+            yield new RedirectCandidate($from, $this->resolver->forPost($post), $post->id, $post->type.' '.$post->slug, $public);
+        }
+    }
+
+    /**
+     * @return Generator<int, RedirectCandidate>
+     */
+    private function formerPosts(): Generator
+    {
+        foreach ($this->posts->all() as $post) {
+            $from = $this->posts->formerPaths($post->id);
+            $to = $from === [] ? null : $this->resolver->forPost($post);
+
+            if ($to !== null) {
+                yield new RedirectCandidate($from, $to, $post->id, $post->type.' '.$post->slug);
+            }
         }
     }
 

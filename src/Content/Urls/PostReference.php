@@ -29,4 +29,14 @@ final readonly class PostReference
         public ?string $category = null,
         public bool $frontPage = false,
     ) {}
+
+    /**
+     * The same post under a slug and a date it had before.
+     */
+    public function formerly(string $slug, ?string $date): self
+    {
+        $parents = substr($this->path, 0, strlen($this->path) - strlen($this->slug));
+
+        return new self($this->id, $this->type, $this->status, $slug, $parents.$slug, $date, $this->author, $this->category, $this->frontPage);
+    }
 }

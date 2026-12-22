@@ -208,3 +208,90 @@ it('marks the page WP shows on the front page', function (string $shows, bool $m
     'a page' => ['page', true],
     'the latest posts' => ['posts', false],
 ]);
+
+it('finds a post by the slugs and dates it had before', function () {
+    $site = $this->source();
+    $site->option('permalink_structure', '/%year%/%monthnum%/%postname%/');
+    $id = $site->post(['post_name' => 'now', 'post_date' => '2026-07-08 10:00:00']);
+    $site->postMeta($id, '_wp_old_slug', 'first')
+        ->postMeta($id, '_wp_old_slug', 'gr%c3%bc%c3%9fe')
+        ->postMeta($id, '_wp_old_date', '2024-02-03');
+
+    $index = urlIndex();
+
+    expect($index->formerPaths($id))->toBe([
+        '/2026/07/first',
+        '/2026/07/grüße',
+        '/2024/02/now',
+        '/2024/02/first',
+        '/2024/02/grüße',
+    ])->and($index->find('/2024/02/First/')?->id)->toBe($id)
+        ->and($index->find('/2026/07/gr%C3%BC%C3%9Fe/')?->id)->toBe($id)
+        ->and($index->oldPath($id))->toBe('/2026/07/now');
+});
+
+it('gives an address to the post that has it now', function () {
+    $site = $this->source();
+    $site->option('permalink_structure', '/%postname%/');
+    $renamed = $site->post(['post_name' => 'renamed']);
+    $site->postMeta($renamed, '_wp_old_slug', 'shared')->postMeta($renamed, '_wp_old_slug', 'twice');
+    $current = $site->post(['post_name' => 'shared']);
+    $later = $site->post(['post_name' => 'later']);
+    $site->postMeta($later, '_wp_old_slug', 'twice');
+
+    $index = urlIndex();
+
+    expect($index->find('/shared')?->id)->toBe($current)
+        ->and($index->find('/twice')?->id)->toBe($renamed)
+        ->and($index->formerPaths($renamed))->toBe(['/twice'])
+        ->and($index->formerPaths($later))->toBe([]);
+});
+
+it('gives an address to a published post before a draft that has it now', function () {
+    $site = $this->source();
+    $site->option('permalink_structure', '/%postname%/');
+    $renamed = $site->post(['post_name' => 'renamed']);
+    $site->postMeta($renamed, '_wp_old_slug', 'summer');
+    $draft = $site->post(['post_name' => 'summer', 'post_status' => 'draft']);
+
+    $index = urlIndex();
+
+    expect($index->find('/summer')?->id)->toBe($renamed)
+        ->and($index->oldPath($draft))->toBe('/summer');
+});
+
+it('prefers a former address over a guess by slug', function () {
+    $site = $this->source();
+    $site->option('permalink_structure', '/%year%/%postname%/');
+    $renamed = $site->post(['post_name' => 'summer-2019', 'post_date' => '2019-05-01 10:00:00']);
+    $site->postMeta($renamed, '_wp_old_slug', 'summer');
+    $site->post(['post_name' => 'summer', 'post_date' => '2026-05-01 10:00:00']);
+
+    expect(urlIndex()->find('/2019/summer')?->id)->toBe($renamed);
+});
+
+it('keeps the parents of a custom post type in a former address', function () {
+    config()->set('wp-migrator.urls.post_type_slugs', ['event' => 'termine']);
+    $site = $this->source();
+    $site->option('permalink_structure', '/%postname%/');
+    $parent = $site->post(['post_type' => 'event', 'post_name' => 'summer']);
+    $child = $site->post(['post_type' => 'event', 'post_name' => 'concert', 'post_parent' => $parent]);
+    $site->postMeta($child, '_wp_old_slug', 'gig');
+
+    expect(urlIndex()->formerPaths($child))->toBe(['/termine/summer/gig']);
+});
+
+it('has no former addresses where WP does not redirect', function (array $post, string $structure) {
+    $site = $this->source();
+    $site->option('permalink_structure', $structure);
+    $id = $site->post(['post_name' => 'now', ...$post]);
+    $site->postMeta($id, '_wp_old_slug', 'before');
+
+    expect(urlIndex()->formerPaths($id))->toBe([]);
+})->with([
+    'pages' => [['post_type' => 'page'], '/%postname%/'],
+    'drafts' => [['post_status' => 'draft'], '/%postname%/'],
+    'revisions' => [['post_type' => 'revision'], '/%postname%/'],
+    'plain permalinks' => [[], ''],
+    'permalinks without the slug' => [[], '/archives/%post_id%'],
+]);

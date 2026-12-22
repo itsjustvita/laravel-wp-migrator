@@ -65,6 +65,8 @@ return [
             'wp_font_family', 'wp_font_face',
             'acf-field-group', 'acf-field', 'acf-post-type', 'acf-taxonomy', 'acf-ui-options-page',
             'scheduled-action',
+            // The rules of Safe Redirect Manager, which become redirects.
+            'redirect_rule',
             // Data of common plugins: forms, page builder templates, cookie
             // banners and shop orders.
             'wpcf7_contact_form', 'elementor_library', 'rcb-cookie', 'rcb-banner-link', 'rcb-blocker',
@@ -297,6 +299,21 @@ return [
         'post_type_slugs' => [
             // 'event' => 'veranstaltungen',
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Redirects
+    |--------------------------------------------------------------------------
+    |
+    | The import writes a redirect for each old URL that changed. With
+    | "plugin_rules" it also takes over the rules the old site had in
+    | Redirection, Rank Math, Yoast SEO Premium and Safe Redirect Manager.
+    |
+    */
+
+    'redirects' => [
+        'plugin_rules' => true,
     ],
 
     /*

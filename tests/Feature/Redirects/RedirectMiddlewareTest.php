@@ -75,3 +75,30 @@ it('only steps in for pages that do not exist', function () {
     $this->get('/forbidden')->assertForbidden();
     $this->get('/broken')->assertStatus(500);
 });
+
+it('matches an address with its query string first', function () {
+    Redirect::create(['from_path' => '/product.php?id=12', 'to_path' => '/blog/hello']);
+    Redirect::create(['from_path' => '/product.php', 'to_path' => '/blog']);
+
+    $this->get('/product.php?ID=12')->assertStatus(301)->assertRedirect('/blog/hello');
+    $this->get('/product.php?id=13')->assertRedirect('/blog?id=13');
+    $this->get('/product.php')->assertRedirect('/blog');
+});
+
+it('matches any query of the front page', function () {
+    Redirect::create(['from_path' => '/?site=3', 'to_path' => '/blog/hello']);
+
+    $this->get('/?site=3')->assertStatus(301)->assertRedirect('/blog/hello');
+    $this->get('/?site=4')->assertOk()->assertSee('home');
+});
+
+it('puts the query string in front of a fragment', function () {
+    Redirect::create(['from_path' => '/enquiry', 'to_path' => '/contact#form']);
+    Redirect::create(['from_path' => '/ask', 'to_path' => '/contact?subject=x#form']);
+    Redirect::create(['from_path' => '/shop', 'to_path' => 'https://shop.example.org/#sale']);
+
+    expect($this->get('/enquiry?utm_source=x')->headers->get('Location'))->toBe(url('/contact').'?utm_source=x#form')
+        ->and($this->get('/enquiry/')->headers->get('Location'))->toBe(url('/contact').'#form')
+        ->and($this->get('/ask?utm_source=x')->headers->get('Location'))->toBe(url('/contact').'?subject=x#form')
+        ->and($this->get('/shop?a=1')->headers->get('Location'))->toBe('https://shop.example.org/?a=1#sale');
+});

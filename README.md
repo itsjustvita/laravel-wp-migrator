@@ -134,10 +134,11 @@ The imported users keep no slug, so the controller lists the authors that have p
 Agencies are often asked to move a site after it was hacked. The import keeps the HTML of the content as it is, so injected code would come along. `wp:check`, the import report and the migration plan therefore list signs of a hack:
 
 - in the content that is imported, including Elementor data: scripts with the hosts they load from, event handlers such as `onerror`, links that run script (`javascript:`, `vbscript:`, `data:text/html`), frames from sites other than common players and maps, links hidden with CSS, and obfuscated code such as `eval(`, `atob(` or `base64_decode(`, except inside `<pre>` and `<code>`
+- redirect rules that lead to other sites, which are imported
 - code in options, which are not imported but often hold a backdoor's settings
 - program files such as `.php` in the uploads directory, which the import never copies
 
-Nothing is changed or removed: each finding names the posts, options or files to check. Clean them up in WP or in the database copy before the import, and check the administrator accounts `wp:check` lists as well.
+Nothing is changed or removed: each finding names the posts, sites, options or files to check. Clean them up in WP or in the database copy before the import, and check the administrator accounts `wp:check` lists as well.
 
 ### Content
 
@@ -308,9 +309,19 @@ php artisan wp:password-stats
 
 ### Redirects
 
-The `redirects` importer runs last. It works out the URLs of the old site from its permalink settings: posts, pages with their hierarchy, custom post types, category, tag and author archives, attachment pages, and query URLs such as `/?p=123`. Each one gets a redirect to its new URL from the URL resolver, unless the URL stays the same. Attachment pages redirect to the file. The address the page on the front page had under its own slug redirects to `/`, and a site without posts gets no redirects for category, tag and author archives, which showed nothing. Set the archive patterns in `urls.term_patterns` and `urls.author_pattern`, or set them to `null` to leave those archives out.
+The `redirects` importer runs last. It works out the URLs of the old site from its permalink settings: posts, pages with their hierarchy, custom post types, category, tag and author archives, attachment pages, and query URLs such as `/?p=123`. WP also remembers the slug and the date a published post had before they were changed, so those addresses are covered too. Each URL gets a redirect to its new URL from the URL resolver, unless the URL stays the same. Attachment pages redirect to the file. The address the page on the front page had under its own slug redirects to `/`, and a site without posts gets no redirects for category, tag and author archives, which showed nothing. Set the archive patterns in `urls.term_patterns` and `urls.author_pattern`, or set them to `null` to leave those archives out.
 
-Register the middleware globally, so it also sees requests no route matches. It answers a 404 for an old path with its redirect and counts the hit:
+The redirects the old site had are carried over as well, from Redirection, Rank Math, Yoast SEO Premium and Safe Redirect Manager:
+
+- Only rules that are switched on count. When several match an address, the one the plugin would have used wins; the rules of an active plugin come before those a former one left behind.
+- The target gets the URL its content has now, also when it is an address from before a post was renamed. A rule that leads to another rule goes straight to the end. A target that is no known content, such as a page a plugin made, stays as it is and is listed under "Unresolved references".
+- A rule wins over the permalink of a post at the same address, as it did on the old site. It never leads away from an address the new site uses for its content; the report names such rules.
+- Rules that need more than one address are left out and listed under "Skipped": regular expressions, wildcards, conditions such as the login or the referrer, and answers like 410. Write a route or a rule for the web server where they matter.
+- A rule deleted on the old site after an import stays in the `redirects` table.
+
+Planted rules are a common way to send the visitors of a hacked site elsewhere, so `wp:check`, the import report and the migration plan name the other sites that rules lead to. Set `redirects.plugin_rules` to `false` to import none.
+
+Register the middleware globally, so it also sees requests no route matches. It answers a 404 for an old address with its redirect, with the query string first and then without it, and counts the hit:
 
 ```php
 // bootstrap/app.php

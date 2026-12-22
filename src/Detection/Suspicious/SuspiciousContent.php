@@ -8,6 +8,7 @@ use FilesystemIterator;
 use Illuminate\Config\Repository;
 use Illuminate\Database\Query\Builder;
 use ItsJustVita\WpMigrator\Detection\Finding;
+use ItsJustVita\WpMigrator\Redirects\Rules\RedirectRules;
 use ItsJustVita\WpMigrator\Source\Like;
 use ItsJustVita\WpMigrator\Source\WpDatabase;
 use ItsJustVita\WpMigrator\Support\ExecutableFile;
@@ -18,9 +19,10 @@ use SplFileInfo;
 use UnexpectedValueException;
 
 /**
- * Signs that the site was hacked: injected code in the content the import
- * takes over, code in options, and program files in the uploads. Nothing is
- * changed; the findings say what to check before the import.
+ * Signs that the site was hacked: injected code in the content and redirects
+ * to other sites, both of which the import takes over, code in options, and
+ * program files in the uploads. Nothing is changed; the findings say what to
+ * check before the import.
  */
 class SuspiciousContent
 {
@@ -31,6 +33,7 @@ class SuspiciousContent
         'frames' => 'Frames from other sites',
         'hidden-links' => 'Hidden links',
         'obfuscation' => 'Obfuscated code',
+        'redirects' => 'Redirects to other sites',
         'options' => 'Code in options',
         'uploads' => 'Program files in the uploads',
     ];
@@ -53,11 +56,13 @@ class SuspiciousContent
     public function __construct(
         private readonly WpDatabase $db,
         private readonly Repository $config,
+        private readonly RedirectRules $redirects,
     ) {}
 
     public static function advice(string $key): string
     {
         return match ($key) {
+            'redirects' => 'The import takes over the rules of redirect plugins. Check these sites and delete the rules that do not belong there before the import, or set `redirects.plugin_rules` to `false`.',
             'options' => 'Options are not imported, but code in them is a common sign of a hacked site, so treat the rest of its content with care.',
             'uploads' => 'The import never copies them, but on a hacked site they are often backdoors; do not reuse anything else from the old server either.',
             default => 'The import keeps the HTML as it is, so the new site would serve this. Check these posts and remove what does not belong there before the import.',
@@ -71,7 +76,7 @@ class SuspiciousContent
      */
     public function findings(): array
     {
-        return array_values(array_filter([...$this->content(), $this->options(), $this->uploads()]));
+        return array_values(array_filter([...$this->content(), $this->redirects(), $this->options(), $this->uploads()]));
     }
 
     /**
@@ -165,6 +170,25 @@ class SuspiciousContent
         }
 
         return $text;
+    }
+
+    private function redirects(): ?Finding
+    {
+        $hosts = $this->redirects->externalHosts();
+
+        if ($hosts === []) {
+            return null;
+        }
+
+        $rules = array_sum($hosts);
+
+        return Finding::present('redirects', self::LABELS['redirects'], sprintf(
+            '%d %s to %s%s',
+            $rules,
+            $rules === 1 ? 'rule' : 'rules',
+            implode(', ', array_slice(array_keys($hosts), 0, self::SAMPLES)),
+            count($hosts) > self::SAMPLES ? ', …' : '',
+        ));
     }
 
     private function options(): ?Finding

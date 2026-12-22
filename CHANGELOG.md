@@ -2,6 +2,24 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/). Since 1.0, breaking changes to the public API come only with a new major version; the README lists what the public API covers.
 
+## [Unreleased]
+
+### Added
+
+- The import carries over the redirects the old site had, from Redirection, Rank Math, Yoast SEO Premium and Safe Redirect Manager. Their targets get the URL the content has now, also through further rules, and the status code is kept. Rules that need more than one address, such as regular expressions, wildcards, conditions and answers like 410, are left out and listed in the report. `redirects.plugin_rules` switches this off.
+- The addresses a published post had before its slug or its date was changed redirect to its new URL, as WP redirected them. Links to them in the content and in menus are rewritten as well; run `wp:import --force` to apply that to content that is imported already.
+- `wp:check` counts the redirect rules of each plugin and how many of them are not imported. `wp:check`, the import report and the migration plan name the other sites that rules lead to, since planted redirects are a common sign of a hacked site.
+- The redirect middleware looks up addresses with their query string, such as `/product.php?id=12` or `/?site=3`.
+
+### Changed
+
+- `import.excluded_post_types` also leaves out `redirect_rule`, the rules of Safe Redirect Manager, which become redirects. A published configuration keeps its own list; add the type there.
+
+### Fixed
+
+- No redirect is written for an address the new site uses for its content, for example when the old address of a page is the new one of a post. Exported to the web server it would have hidden that content. A redirect an earlier run wrote stays in the table.
+- The redirect middleware and the Apache export put the query string in front of the fragment of a target such as `/contact#form`.
+
 ## [1.7.1] - 2026-12-20
 
 ### Fixed

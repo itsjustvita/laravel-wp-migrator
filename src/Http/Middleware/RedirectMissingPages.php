@@ -8,6 +8,8 @@ use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use ItsJustVita\WpMigrator\Models\Redirect;
 use ItsJustVita\WpMigrator\Redirects\RedirectPath;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,9 +18,10 @@ use Symfony\Component\HttpFoundation\Response;
  * Answers requests for old URLs with their redirect. Register it as global
  * middleware, so it also sees requests no route matches.
  *
- * Paths are only looked up once the application answered with 404. Query
- * URLs such as /?p=12 hit the front page, which exists, so they are looked
- * up before the request is handled.
+ * Paths are only looked up once the application answered with 404, first with
+ * the query string, as in /product.php?id=12, then without. Query URLs such
+ * as /?p=12 hit the front page, which exists, so they are looked up before
+ * the request is handled.
  */
 class RedirectMissingPages
 {
@@ -30,7 +33,15 @@ class RedirectMissingPages
             return $next($request);
         }
 
-        if ($request->path() === '/') {
+        $query = $request->server->getString('QUERY_STRING');
+
+        if ($request->path() === '/' && $query !== '') {
+            $redirect = $this->find('/?'.$query);
+
+            if ($redirect !== null) {
+                return $this->redirect($redirect, []);
+            }
+
             foreach (self::QUERY_KEYS as $key) {
                 $value = $request->query($key);
 
@@ -41,7 +52,7 @@ class RedirectMissingPages
                 $redirect = $this->find('/?'.$key.'='.$value);
 
                 if ($redirect !== null) {
-                    return $this->redirect($redirect, $request, $key);
+                    return $this->redirect($redirect, Arr::except($request->query(), $key));
                 }
             }
         }
@@ -52,9 +63,16 @@ class RedirectMissingPages
             return $response;
         }
 
-        $redirect = $this->find('/'.$request->path());
+        $path = '/'.$request->path();
+        $redirect = $query === '' ? null : $this->find($path.'?'.$query);
 
-        return $redirect === null ? $response : $this->redirect($redirect, $request);
+        if ($redirect !== null) {
+            return $this->redirect($redirect, []);
+        }
+
+        $redirect = $this->find($path);
+
+        return $redirect === null ? $response : $this->redirect($redirect, $request->query());
     }
 
     private function find(string $path): ?Redirect
@@ -67,21 +85,20 @@ class RedirectMissingPages
         }
     }
 
-    private function redirect(Redirect $redirect, Request $request, ?string $usedKey = null): RedirectResponse
+    /**
+     * @param  array<array-key, mixed>  $query  what of the query string goes along
+     */
+    private function redirect(Redirect $redirect, array $query): RedirectResponse
     {
         $redirect->increment('hits', 1, ['last_hit_at' => now()]);
 
-        $target = $redirect->to_path;
-        $query = $request->query();
-
-        if ($usedKey !== null) {
-            unset($query[$usedKey]);
-        }
+        $target = Str::before($redirect->to_path, '#');
+        $fragment = substr($redirect->to_path, strlen($target));
 
         if ($query !== [] && ! str_contains($target, '?')) {
             $target .= '?'.http_build_query($query);
         }
 
-        return new RedirectResponse(url($target), $redirect->status_code);
+        return new RedirectResponse(url($target).$fragment, $redirect->status_code);
     }
 }

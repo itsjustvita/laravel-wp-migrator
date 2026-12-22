@@ -8,6 +8,7 @@ use Illuminate\Config\Repository;
 use Illuminate\Console\Command;
 use ItsJustVita\WpMigrator\Detection\Suspicious\SuspiciousContent;
 use ItsJustVita\WpMigrator\Detection\UnsupportedContentDetector;
+use ItsJustVita\WpMigrator\Redirects\Rules\RedirectRules;
 use ItsJustVita\WpMigrator\Source\ExcludedUsers;
 use ItsJustVita\WpMigrator\Source\LeftOutTaxonomies;
 use ItsJustVita\WpMigrator\Source\SourceStats;
@@ -23,6 +24,7 @@ class CheckCommand extends Command
         'wp_navigation' => 'imported as menus',
         'wp_block' => 'inserted where used',
         'nav_menu' => 'imported as menus',
+        'redirect_rule' => 'imported as redirects',
     ];
 
     private const array REQUIRED_TABLES = [
@@ -41,6 +43,7 @@ class CheckCommand extends Command
         ExcludedUsers $excluded,
         SuspiciousContent $suspicious,
         LeftOutTaxonomies $leftOut,
+        RedirectRules $redirects,
     ): int {
         $this->newLine();
         $this->line('<options=bold> Source</>');
@@ -52,7 +55,7 @@ class CheckCommand extends Command
         $siteUrl = $this->checkSiteUrl($db, $config);
         $this->checkUploads($config, $siteUrl);
 
-        $this->printCounts($stats, $config, $leftOut);
+        $this->printCounts($stats, $config, $leftOut, $redirects);
         $this->printAdministrators($stats, $excluded);
         $this->printSuspicious($suspicious);
         $this->printFindings($detector);
@@ -161,7 +164,7 @@ class CheckCommand extends Command
      * The content that becomes posts and terms first; post types and
      * taxonomies the import leaves out or handles otherwise at the end.
      */
-    private function printCounts(SourceStats $stats, Repository $config, LeftOutTaxonomies $leftOut): void
+    private function printCounts(SourceStats $stats, Repository $config, LeftOutTaxonomies $leftOut, RedirectRules $redirects): void
     {
         $this->newLine();
         $this->line('<options=bold> Content</>');
@@ -199,6 +202,13 @@ class CheckCommand extends Command
 
         $this->components->twoColumnDetail('Users', (string) $stats->userCount());
         $this->components->twoColumnDetail('Media <fg=gray>(attachments)</>', (string) $stats->mediaCount());
+
+        foreach ($redirects->counts() as $plugin => $count) {
+            $this->components->twoColumnDetail(
+                sprintf('Redirect rules <fg=gray>(%s)</>', $plugin),
+                $count['rules'].($count['left_out'] === 0 ? '' : sprintf('<fg=gray>, %d of them not imported</>', $count['left_out'])),
+            );
+        }
 
         foreach ($otherwise as [$label, $count, $name]) {
             $this->components->twoColumnDetail(

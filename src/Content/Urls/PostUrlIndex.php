@@ -13,8 +13,9 @@ use ItsJustVita\WpMigrator\Support\Serialized;
 /**
  * Answers which source post a URL path or ID on the old site belongs to. All
  * content posts are read once, on first use. Lookups go by the path the post
- * has now; a path from an older permalink structure still finds the post
- * when its last segment is a slug only one post has.
+ * has now, then by the ones it had before its slug or date was changed. A
+ * path from an older permalink structure still finds the post when its last
+ * segment is a slug only one post has.
  */
 class PostUrlIndex
 {
@@ -32,6 +33,12 @@ class PostUrlIndex
 
     /** @var array<string, list<int>> */
     private array $bySlug = [];
+
+    /** @var array<int, list<string>> the paths of published posts under an earlier slug or date */
+    private array $formerPaths = [];
+
+    /** @var array<string, int> */
+    private array $byFormerPath = [];
 
     /** @var list<string> */
     private array $systemSegments = [];
@@ -55,6 +62,10 @@ class PostUrlIndex
 
         if (isset($this->byPath[$normalised])) {
             return $this->byId[$this->byPath[$normalised]];
+        }
+
+        if (isset($this->byFormerPath[$normalised])) {
+            return $this->byId[$this->byFormerPath[$normalised]];
         }
 
         $segments = explode('/', $normalised);
@@ -89,6 +100,19 @@ class PostUrlIndex
         $this->load();
 
         return $this->paths[$id] ?? null;
+    }
+
+    /**
+     * The paths a published post had before its slug or its date was changed.
+     * WP keeps both and answers these addresses with a redirect.
+     *
+     * @return list<string>
+     */
+    public function formerPaths(int $id): array
+    {
+        $this->load();
+
+        return $this->formerPaths[$id] ?? [];
     }
 
     /**
@@ -185,6 +209,61 @@ class PostUrlIndex
             if ($path !== null) {
                 $this->byPath[$this->normalise($path)] = $id;
                 $this->paths[$id] = $path;
+            }
+        }
+
+        $this->loadFormerPaths($builder);
+    }
+
+    /**
+     * WP looks an address up by an old slug with the current date, and by an
+     * old date with the current slug or an old one. It only keeps them for
+     * types without a hierarchy.
+     */
+    private function loadFormerPaths(PermalinkBuilder $builder): void
+    {
+        $former = [];
+
+        $rows = $this->db->table('postmeta')
+            ->whereIn('meta_key', ['_wp_old_slug', '_wp_old_date'])
+            ->orderBy('meta_id')
+            ->get(['post_id', 'meta_key', 'meta_value']);
+
+        foreach ($rows as $row) {
+            $former[(int) $row->post_id][(string) $row->meta_key][] = (string) $row->meta_value;
+        }
+
+        foreach ($former as $id => $values) {
+            $post = $this->byId[$id] ?? null;
+
+            if ($post === null || $post->status !== 'publish' || $post->type === 'page') {
+                continue;
+            }
+
+            $slugs = [$post->slug, ...array_map(rawurldecode(...), $values['_wp_old_slug'] ?? [])];
+            $time = substr((string) $post->date, 10);
+            $dates = [$post->date, ...array_map(fn (string $date): string => $date.$time, $values['_wp_old_date'] ?? [])];
+
+            foreach ($dates as $date) {
+                foreach ($slugs as $slug) {
+                    $path = $builder->path($post->formerly($slug, $date));
+                    $key = $path === null ? '' : $this->normalise($path);
+
+                    if ($path === null || isset($this->byFormerPath[$key])) {
+                        continue;
+                    }
+
+                    $current = $this->byPath[$key] ?? null;
+
+                    if ($current !== null && $this->byId[$current]->status === 'publish') {
+                        continue;
+                    }
+
+                    // Visitors never saw a draft that has the address now; WP redirected them.
+                    unset($this->byPath[$key]);
+                    $this->byFormerPath[$key] = $id;
+                    $this->formerPaths[$id][] = $path;
+                }
             }
         }
     }
