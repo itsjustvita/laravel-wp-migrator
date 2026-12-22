@@ -67,6 +67,23 @@ abstract class TestCase extends Orchestra
         }
     }
 
+    /**
+     * Closes the connections of the test. Otherwise they stay open until PHP
+     * collects the application, and a long run uses up those of the server.
+     */
+    protected function tearDown(): void
+    {
+        $connections = $this->app?->make('db')->getConnections() ?? [];
+
+        try {
+            parent::tearDown();
+        } finally {
+            foreach ($connections as $connection) {
+                $connection->disconnect();
+            }
+        }
+    }
+
     protected function defineDatabaseMigrations(): void
     {
         if (self::usesServerDatabase()) {
