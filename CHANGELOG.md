@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/). Since 1.0, breaking changes to the public API come only with a new major version; the README lists what the public API covers.
 
-## [Unreleased]
+## [1.9.0] - 2026-12-23
 
 ### Added
 
@@ -185,6 +185,7 @@ The first public version.
 - The theme inventory and the migration plan generator.
 - Content of page builders, WooCommerce, multilingual plugins and multisite installations is detected and reported, but not migrated.
 
+[1.9.0]: https://github.com/itsjustvita/laravel-wp-migrator/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/itsjustvita/laravel-wp-migrator/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/itsjustvita/laravel-wp-migrator/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/itsjustvita/laravel-wp-migrator/compare/v1.7.0...v1.7.1
