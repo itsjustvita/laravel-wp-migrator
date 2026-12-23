@@ -334,7 +334,7 @@ use ItsJustVita\WpMigrator\Http\Middleware\RedirectMissingPages;
 })
 ```
 
-For many redirects, or to keep them out of PHP, export them for the web server:
+For many redirects, or to keep them out of PHP, export them for the web server. The rules for nginx and Apache look an address up like the middleware and pass the rest of the query string along, such as `?utm_source=newsletter`:
 
 ```bash
 php artisan wp:redirects:export --format=nginx --output=redirects.conf

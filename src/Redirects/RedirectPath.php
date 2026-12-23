@@ -11,6 +11,9 @@ namespace ItsJustVita\WpMigrator\Redirects;
  */
 final class RedirectPath
 {
+    /** The parameters that name content of the old site, in the order they are looked up. */
+    public const array ID_KEYS = ['p', 'page_id', 'attachment_id', 'cat', 'tag', 'author'];
+
     public static function normalise(string $path): string
     {
         $query = '';

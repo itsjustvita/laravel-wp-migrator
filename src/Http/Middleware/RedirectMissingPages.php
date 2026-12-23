@@ -25,8 +25,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RedirectMissingPages
 {
-    private const array QUERY_KEYS = ['p', 'page_id', 'attachment_id', 'cat', 'tag', 'author'];
-
     public function handle(Request $request, Closure $next): Response
     {
         if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
@@ -36,14 +34,14 @@ class RedirectMissingPages
         $path = '/'.ltrim($request->path(), '/');
         $query = $request->server->getString('QUERY_STRING');
 
-        if ($query !== '' && ($path === '/' || Arr::hasAny($request->query(), self::QUERY_KEYS))) {
+        if ($query !== '' && ($path === '/' || Arr::hasAny($request->query(), RedirectPath::ID_KEYS))) {
             $redirect = $this->find($path.'?'.$query);
 
             if ($redirect !== null) {
                 return $this->redirect($redirect, []);
             }
 
-            foreach (self::QUERY_KEYS as $key) {
+            foreach (RedirectPath::ID_KEYS as $key) {
                 $value = $request->query($key);
 
                 if (! is_string($value) || $value === '') {

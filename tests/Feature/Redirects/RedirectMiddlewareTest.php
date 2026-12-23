@@ -102,3 +102,10 @@ it('puts the query string in front of a fragment', function () {
         ->and($this->get('/ask?utm_source=x')->headers->get('Location'))->toBe(url('/contact').'?subject=x#form')
         ->and($this->get('/shop?a=1')->headers->get('Location'))->toBe('https://shop.example.org/?a=1#sale');
 });
+
+it('looks up the ID of a post before the one of a page or an archive', function () {
+    Redirect::create(['from_path' => '/?page_id=4', 'to_path' => '/about']);
+    Redirect::create(['from_path' => '/?p=4', 'to_path' => '/blog/hello']);
+
+    $this->get('/?page_id=4&p=4')->assertRedirect('/blog/hello?page_id=4');
+});

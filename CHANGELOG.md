@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [Semantic Versioning](https://semver.org/). Since 1.0, breaking changes to the public API come only with a new major version; the README lists what the public API covers.
 
+## [Unreleased]
+
+### Fixed
+
+- The exports for nginx and Apache find an old address with further parameters, such as `/2026/hello?utm_source=newsletter` or `/?p=12&utm_source=newsletter`, and pass them along to the target. The nginx export only knew addresses without them, and both missed an ID next to other parameters. Export the redirects again to get the new rules.
+- Both exports look an address up with its whole query string first, then by its ID, then by its path, like the middleware. In the Apache export a redirect for a path could win over one for the same path with a query string, and a query string with letters outside ASCII never matched.
+- The nginx export names the `map_hash_bucket_size` that long addresses need. Without it nginx did not start.
+
 ## [1.8.1] - 2026-12-22
 
 ### Fixed
