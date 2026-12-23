@@ -12,6 +12,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use ItsJustVita\WpMigrator\Models\Redirect;
 use ItsJustVita\WpMigrator\Redirects\RedirectPath;
+use ItsJustVita\WpMigrator\Verify\NewSite;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -38,7 +39,7 @@ class RedirectMissingPages
             $redirect = $this->find($path.'?'.$query);
 
             if ($redirect !== null) {
-                return $this->redirect($redirect, []);
+                return $this->redirect($request, $redirect, []);
             }
 
             foreach (RedirectPath::ID_KEYS as $key) {
@@ -51,7 +52,7 @@ class RedirectMissingPages
                 $redirect = $this->find($path.'?'.$key.'='.$value);
 
                 if ($redirect !== null) {
-                    return $this->redirect($redirect, Arr::except($request->query(), $key));
+                    return $this->redirect($request, $redirect, Arr::except($request->query(), $key));
                 }
             }
         }
@@ -65,12 +66,12 @@ class RedirectMissingPages
         $redirect = $query === '' ? null : $this->find($path.'?'.$query);
 
         if ($redirect !== null) {
-            return $this->redirect($redirect, []);
+            return $this->redirect($request, $redirect, []);
         }
 
         $redirect = $this->find($path);
 
-        return $redirect === null ? $response : $this->redirect($redirect, $request->query());
+        return $redirect === null ? $response : $this->redirect($request, $redirect, $request->query());
     }
 
     private function find(string $path): ?Redirect
@@ -86,9 +87,12 @@ class RedirectMissingPages
     /**
      * @param  array<array-key, mixed>  $query  what of the query string goes along
      */
-    private function redirect(Redirect $redirect, array $query): RedirectResponse
+    private function redirect(Request $request, Redirect $redirect, array $query): RedirectResponse
     {
-        $redirect->increment('hits', 1, ['last_hit_at' => now()]);
+        // The hits show which old addresses visitors still use, so wp:verify does not count.
+        if ($request->userAgent() !== NewSite::USER_AGENT) {
+            $redirect->increment('hits', 1, ['last_hit_at' => now()]);
+        }
 
         $target = Str::before($redirect->to_path, '#');
         $fragment = substr($redirect->to_path, strlen($target));

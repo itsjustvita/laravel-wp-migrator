@@ -34,20 +34,13 @@ final readonly class ExportedRedirect
     {
         $path = Str::before($redirect->from_path, '?');
         $query = $path === $redirect->from_path ? null : substr($redirect->from_path, strlen($path) + 1);
-        $idKey = null;
-
-        if ($query !== null && preg_match('/^('.implode('|', RedirectPath::ID_KEYS).')=([^&]+)$/', $query, $matches) === 1) {
-            $idKey = $matches[1];
-            $query = $idKey.'='.rawurlencode($matches[2]);
-        }
 
         $to = Str::before($redirect->to_path, '#');
 
         return new self(
             '/'.trim($path, '/'),
-            // Other queries are stored as they were written. Browsers encode what is not ASCII.
-            $query === null ? null : (string) preg_replace_callback('/[^\x21-\x7e]/', fn (array $matches): string => rawurlencode($matches[0]), $query),
-            $idKey,
+            $query === null ? null : RedirectPath::encodeQuery($query),
+            $query === null ? null : RedirectPath::idKey($query),
             $to,
             substr($redirect->to_path, strlen($to)),
             $redirect->status_code,

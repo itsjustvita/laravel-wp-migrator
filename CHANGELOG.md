@@ -4,6 +4,10 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `wp:verify` requests every old address on the new site and reports those that lead nowhere or to another page than their content. It works over HTTP, so it covers the `RedirectMissingPages` middleware and exported redirects, and takes the address of a staging site as `--url`. It also compares the titles and descriptions of posts and pages with the imported ones. Its requests do not count as hits, and other sites are never requested.
+
 ### Fixed
 
 - The exports for nginx and Apache find an old address with further parameters, such as `/2026/hello?utm_source=newsletter` or `/?p=12&utm_source=newsletter`, and pass them along to the target. The nginx export only knew addresses without them, and both missed an ID next to other parameters. Export the redirects again to get the new rules.

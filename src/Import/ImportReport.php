@@ -7,6 +7,7 @@ namespace ItsJustVita\WpMigrator\Import;
 use Carbon\CarbonImmutable;
 use ItsJustVita\WpMigrator\Detection\Finding;
 use ItsJustVita\WpMigrator\Detection\Suspicious\SuspiciousContent;
+use ItsJustVita\WpMigrator\Support\ReportFile;
 use Throwable;
 
 /**
@@ -408,20 +409,7 @@ final class ImportReport
      */
     public function save(string $directory): string
     {
-        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
-            throw new \RuntimeException(sprintf('Could not create the report directory %s.', $directory));
-        }
-
-        $base = rtrim($directory, '/').'/wp-migrator-'.$this->startedAt->format('Y-m-d-His');
-        $path = $base.'.md';
-
-        for ($i = 2; file_exists($path); $i++) {
-            $path = $base.'-'.$i.'.md';
-        }
-
-        file_put_contents($path, $this->toMarkdown());
-
-        return $path;
+        return ReportFile::write($directory, 'wp-migrator-'.$this->startedAt->format('Y-m-d-His'), $this->toMarkdown());
     }
 
     /**

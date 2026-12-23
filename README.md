@@ -342,6 +342,26 @@ php artisan wp:redirects:export --format=apache
 php artisan wp:redirects:export --format=csv
 ```
 
+### Checking the new site
+
+`wp:verify` requests every old address on the new site, before visitors do, and follows it to its end:
+
+```bash
+php artisan wp:verify
+php artisan wp:verify --url=https://staging.example.com
+```
+
+It checks the addresses the `redirects` importer knows and the redirects in the table, over HTTP, so it covers the middleware as well as redirects exported to the web server. The site has to run; `--url` is the address it answers at, `app.url` by default. A staging site behind basic authentication takes the login in the address: `https://user:password@staging.example.com`.
+
+An old address passes when it ends where its content is now. An answer alone is not enough: without the middleware `/?p=123` shows the front page. The command lists, and fails for:
+
+- addresses that lead nowhere: a missing route, a file that was not copied, a redirect that is not loaded
+- addresses that lead to another page than their content
+
+It also compares the title and the description in the `<head>` of every post and page with the imported ones and lists those that are missing or differ, without failing. Archives left out by setting their URL pattern to `null` are listed as well. Drafts are not checked, since nobody saw them.
+
+The report goes to `storage/logs`. Redirects to other sites are counted and named, but never requested. The requests do not count as `hits`. Until the domain points to the new application, do not check at that domain: the old site would answer. The command stops when it recognises WP there.
+
 ### Custom mappers
 
 Every source row passes through a mapper. Register your own per post type or taxonomy in a service provider:
@@ -383,9 +403,9 @@ class EventMapper implements PostMapper
 1. **Prepare.** Get a copy of the WP database and the `wp-content/uploads` directory, ideally with the theme next to it in `wp-content/themes`. Import the dump into a database the new application can read, add the connection, set `source.uploads_path`, and run `php artisan wp:check`. It shows what the site contains and which content the package does not migrate.
 2. **Plan.** Run `php artisan wp:inventory` and read `docs/wp-migration-plan.md`. Before the first import, check the administrator accounts and the suspicious content it lists, leave out post types that hold data rather than content, and decide on the URL patterns in the `urls` section of the configuration: links in the content, menu items and redirects are built from them.
 3. **Import.** Run `php artisan wp:import --dry-run`, read the report in `storage/logs`, then run `php artisan wp:import`. The report lists unknown shortcodes, blocks without a view and links it could not resolve.
-4. **Build the frontend.** Run `php artisan wp:scaffold` for a working start: routes, a controller and plain views for everything in the plan. Then work through the plan: style the views, give blocks and widgets their markup and write shortcode handlers. Run `php artisan wp:import --force` after changing handlers, mappers or URL patterns, so unchanged rows are mapped again.
+4. **Build the frontend.** Run `php artisan wp:scaffold` for a working start: routes, a controller and plain views for everything in the plan. Then work through the plan: style the views, give blocks and widgets their markup and write shortcode handlers. Run `php artisan wp:import --force` after changing handlers, mappers or URL patterns, so unchanged rows are mapped again. `php artisan wp:verify` shows which old addresses do not reach their content yet.
 5. **Import the changes.** Shortly before going live, take a fresh copy of the database and the uploads and run `php artisan wp:import` again. It only brings over what changed. Add `--prune` to also remove what was deleted or trashed on the old site in the meantime; `--dry-run --prune` shows first what would go.
-6. **Switch.** Set `HASH_DRIVER=wordpress`, register the `RedirectMissingPages` middleware or export the redirects for the web server, point the DNS at the new application, and keep the old site and its database as a backup. With the middleware, the `hits` column of `redirects` shows which old URLs are still requested, and `php artisan wp:password-stats` shows how many users still have an old hash.
+6. **Switch.** Set `HASH_DRIVER=wordpress`, register the `RedirectMissingPages` middleware or export the redirects for the web server, run `php artisan wp:verify` against the finished site, point the DNS at the new application, and keep the old site and its database as a backup. With the middleware, the `hits` column of `redirects` shows which old URLs are still requested, and `php artisan wp:password-stats` shows how many users still have an old hash.
 
 ## Versioning
 
